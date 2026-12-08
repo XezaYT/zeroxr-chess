@@ -15,16 +15,19 @@ import {
   Download,
   Flag,
   Lightbulb,
+  List,
   Palette,
   Play,
   RefreshCw,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
   Swords,
   Undo2,
   Users,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { EvalBar } from "@/components/EvalBar";
@@ -43,7 +46,7 @@ import {
   WasmStatus,
   engineClient,
 } from "@/lib/engineClient";
-import { playChessSound } from "@/lib/sound";
+import { playChessSound, warmupChessSounds } from "@/lib/sound";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -85,7 +88,6 @@ function computeMaterial(fen: string) {
     else bMat += PIECE_VALUES[t] || 0;
   }
 
-  // Pieces captured BY White = missing Black pieces; captured BY Black = missing White pieces
   const capturedByWhite: PieceCode[] = [];
   const capturedByBlack: PieceCode[] = [];
   for (const t of PIECE_ORDER) {
@@ -109,12 +111,13 @@ function pickRandom(arr: string[]): string {
 
 export default function ZeroXRChessPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("play");
-  const [selectedBot, setSelectedBot] = useState<BotProfile>(BOTS[3]); // ZeroXR 1.0 NNUE default
+  const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
+  const [selectedBot, setSelectedBot] = useState<BotProfile>(BOTS[3]);
   const [playMode, setPlayMode] = useState<"bot" | "local">("bot");
   const [playerColorPref, setPlayerColorPref] = useState<"w" | "b" | "random">("w");
   const [playerColor, setPlayerColor] = useState<"w" | "b">("w");
   const [flipped, setFlipped] = useState(false);
-  const [timeControl, setTimeControl] = useState<TimeControl>(TIME_CONTROLS[2]); // 5 min
+  const [timeControl, setTimeControl] = useState<TimeControl>(TIME_CONTROLS[2]);
   const [movetimeMs, setMovetimeMs] = useState<number>(750);
   const [themeId, setThemeId] = useState<string>("green");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -157,6 +160,7 @@ export default function ZeroXRChessPage() {
 
   const searchEpochRef = useRef<number>(0);
   const movesEndRef = useRef<HTMLDivElement | null>(null);
+  const mobileTickerEndRef = useRef<HTMLSpanElement | null>(null);
 
   const theme = useMemo(
     () => BOARD_THEMES.find((t) => t.id === themeId) || BOARD_THEMES[0],
@@ -175,48 +179,51 @@ export default function ZeroXRChessPage() {
     viewPly === sanMoves.length &&
     (playMode === "local" || liveTurn === playerColor);
 
-  // Load saved preferences + start WASM & Cloud check on mount
   useEffect(() => {
     const savedUrl = window.localStorage.getItem("zeroxr_cloud_url") || "";
-    const savedMode = (window.localStorage.getItem("zeroxr_backend_mode") as EngineBackendMode) || "auto";
+    const savedMode =
+      (window.localStorage.getItem("zeroxr_backend_mode") as EngineBackendMode) || "auto";
     if (savedUrl) setCustomCloudUrl(savedUrl);
     if (savedMode) setBackendMode(savedMode);
 
     const unsub = engineClient.onWasmStatus(setWasmStatus);
     engineClient.warmupWasm();
+    warmupChessSounds();
     return () => {
       unsub();
     };
   }, []);
 
-  const checkCloudHealth = useCallback(async (urlOverride?: string) => {
-    const urlToUse = urlOverride !== undefined ? urlOverride : customCloudUrl;
-    try {
-      const qs = urlToUse.trim() ? `?url=${encodeURIComponent(urlToUse.trim())}` : "";
-      const res = await fetch(`/api/health${qs}`);
-      const data = await res.json();
-      setCloudStatus({
-        checked: true,
-        ok: Boolean(data.ok),
-        engine: data.engine,
-        threads: data.threads,
-        hasEnvUrl: Boolean(data.hasEnvUrl),
-      });
-    } catch {
-      setCloudStatus({ checked: true, ok: false });
-    }
-  }, [customCloudUrl]);
+  const checkCloudHealth = useCallback(
+    async (urlOverride?: string) => {
+      const urlToUse = urlOverride !== undefined ? urlOverride : customCloudUrl;
+      try {
+        const qs = urlToUse.trim() ? `?url=${encodeURIComponent(urlToUse.trim())}` : "";
+        const res = await fetch(`/api/health${qs}`);
+        const data = await res.json();
+        setCloudStatus({
+          checked: true,
+          ok: Boolean(data.ok),
+          engine: data.engine,
+          threads: data.threads,
+          hasEnvUrl: Boolean(data.hasEnvUrl),
+        });
+      } catch {
+        setCloudStatus({ checked: true, ok: false });
+      }
+    },
+    [customCloudUrl]
+  );
 
   useEffect(() => {
     checkCloudHealth();
   }, [checkCloudHealth]);
 
-  // Auto-scroll move list
   useEffect(() => {
     movesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    mobileTickerEndRef.current?.scrollIntoView({ behavior: "smooth", inline: "end", block: "nearest" });
   }, [sanMoves.length]);
 
-  // Keyboard arrow navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -267,7 +274,6 @@ export default function ZeroXRChessPage() {
     [soundEnabled]
   );
 
-  // Digital clock countdown
   useEffect(() => {
     if (!gameStarted || gameOver || timeControl.baseSeconds === 0) return;
     const interval = setInterval(() => {
@@ -277,7 +283,10 @@ export default function ZeroXRChessPage() {
           if (prev <= 1) {
             setGameOver({
               winner: "black",
-              title: playMode === "bot" && playerColor === "b" ? "You Won!" : `${playMode === "bot" ? selectedBot.name : "Black"} Won!`,
+              title:
+                playMode === "bot" && playerColor === "b"
+                  ? "You Won!"
+                  : `${playMode === "bot" ? selectedBot.name : "Black"} Won!`,
               subtitle: "on Time",
             });
             playChessSound("gameEnd", soundEnabled);
@@ -291,7 +300,10 @@ export default function ZeroXRChessPage() {
           if (prev <= 1) {
             setGameOver({
               winner: "white",
-              title: playMode === "bot" && playerColor === "w" ? "You Won!" : `${playMode === "bot" ? selectedBot.name : "White"} Won!`,
+              title:
+                playMode === "bot" && playerColor === "w"
+                  ? "You Won!"
+                  : `${playMode === "bot" ? selectedBot.name : "White"} Won!`,
               subtitle: "on Time",
             });
             playChessSound("gameEnd", soundEnabled);
@@ -359,7 +371,6 @@ export default function ZeroXRChessPage() {
     ]
   );
 
-  // Trigger ZeroXR move automatically when it's the bot's turn
   useEffect(() => {
     if (!gameStarted || gameOver || playMode !== "bot") return;
     if (liveTurn === playerColor) return;
@@ -458,6 +469,7 @@ export default function ZeroXRChessPage() {
     setBlackClock(sec);
     setGameStarted(true);
     setActiveTab("play");
+    setMobileSheetOpen(false);
     playChessSound("move", soundEnabled);
   };
 
@@ -511,6 +523,7 @@ export default function ZeroXRChessPage() {
     if (!gameStarted || gameOver) return;
     searchEpochRef.current++;
     setBotThinking(false);
+    setMobileSheetOpen(false);
     playChessSound("gameEnd", soundEnabled);
     setGameOver({
       winner: playerColor === "w" ? "black" : "white",
@@ -548,7 +561,6 @@ export default function ZeroXRChessPage() {
 
   const mat = useMemo(() => computeMaterial(displayedFen), [displayedFen]);
 
-  // Move pairs for 2-column Chess.com move list
   const movePairs = useMemo(() => {
     const rows: { num: number; w?: string; b?: string; wIdx: number; bIdx: number }[] = [];
     for (let i = 0; i < sanMoves.length; i += 2) {
@@ -563,7 +575,6 @@ export default function ZeroXRChessPage() {
     return rows;
   }, [sanMoves]);
 
-  // Top strip vs Bottom strip depending on flipped orientation
   const topIsWhite = flipped;
   const topClock = topIsWhite ? whiteClock : blackClock;
   const bottomClock = topIsWhite ? blackClock : whiteClock;
@@ -576,64 +587,589 @@ export default function ZeroXRChessPage() {
 
   const topIsBot = playMode === "bot" && (flipped ? playerColor === "b" : playerColor === "w");
   const bottomIsBot = playMode === "bot" && !topIsBot;
-
   const activeCloudBadge = lastEngineInfo?.backend === "hf-docker" || (backendMode !== "wasm" && cloudStatus.ok);
 
+  const openMobileTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (gameStarted) setMobileSheetOpen(true);
+  };
+
+  // Shared Right Panel Content (used in desktop sidebar AND mobile drawer/setup)
+  const panelContent = (
+    <>
+      <div className="grid grid-cols-3 bg-[#21201d] border-b border-[#3c3934] text-xs font-bold shrink-0">
+        <button
+          onClick={() => setActiveTab("play")}
+          className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+            activeTab === "play"
+              ? "border-[#81b64c] text-white bg-[#262421]"
+              : "border-transparent text-[#9e9b95] hover:text-white"
+          }`}
+        >
+          <Play className="w-3.5 h-3.5" />
+          <span>{gameStarted ? "Match" : "New Game"}</span>
+        </button>
+        <button
+          onClick={() => setActiveTab("bots")}
+          className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+            activeTab === "bots"
+              ? "border-[#81b64c] text-white bg-[#262421]"
+              : "border-transparent text-[#9e9b95] hover:text-white"
+          }`}
+        >
+          <Bot className="w-3.5 h-3.5" />
+          <span>Select Bot</span>
+        </button>
+        <button
+          onClick={() => setActiveTab("hosting")}
+          className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+            activeTab === "hosting"
+              ? "border-[#81b64c] text-white bg-[#262421]"
+              : "border-transparent text-[#9e9b95] hover:text-white"
+          }`}
+        >
+          <Settings className="w-3.5 h-3.5" />
+          <span>Engine & UI</span>
+        </button>
+      </div>
+
+      {activeTab === "play" && (
+        <div className="flex-1 flex flex-col justify-between p-4 gap-3.5 overflow-y-auto">
+          {!gameStarted ? (
+            <div className="flex flex-col gap-3.5">
+              <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 flex items-center gap-3">
+                <div
+                  className="w-11 h-11 rounded-lg flex items-center justify-center text-2xl shrink-0 border border-white/10"
+                  style={{ background: selectedBot.avatarBg }}
+                >
+                  {selectedBot.emoji}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white truncate">{selectedBot.name}</span>
+                    <span className="text-xs font-bold text-[#81b64c]">{selectedBot.rating}</span>
+                  </div>
+                  <p className="text-xs text-[#9e9b95] mt-0.5 leading-snug">{selectedBot.tagline}</p>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
+                  Mode
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setPlayMode("bot")}
+                    className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      playMode === "bot"
+                        ? "bg-[#3c3934] border-[#81b64c] text-white"
+                        : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
+                    }`}
+                  >
+                    <Bot className="w-4 h-4" />
+                    <span>vs ZeroXR Bot</span>
+                  </button>
+                  <button
+                    onClick={() => setPlayMode("local")}
+                    className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      playMode === "local"
+                        ? "bg-[#3c3934] border-[#81b64c] text-white"
+                        : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Pass & Play</span>
+                  </button>
+                </div>
+              </div>
+
+              {playMode === "bot" && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
+                    I Play As
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "w", label: "♔ White" },
+                        { id: "random", label: "🎲 Random" },
+                        { id: "b", label: "♚ Black" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => setPlayerColorPref(opt.id)}
+                        className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                          playerColorPref === opt.id
+                            ? "bg-[#3c3934] border-[#81b64c] text-white"
+                            : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
+                  Time Control
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {TIME_CONTROLS.map((tc) => (
+                    <button
+                      key={tc.id}
+                      onClick={() => setTimeControl(tc)}
+                      className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                        timeControl.id === tc.id
+                          ? "bg-[#3c3934] border-[#81b64c] text-white"
+                          : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                      }`}
+                    >
+                      {tc.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {playMode === "bot" && (
+                <div>
+                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
+                    <span>ZeroXR Think Time</span>
+                    <span className="text-[#81b64c]">{movetimeMs} ms</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={200}
+                    max={2500}
+                    step={50}
+                    value={movetimeMs}
+                    onChange={(e) => setMovetimeMs(Number(e.target.value))}
+                    className="w-full accent-[#81b64c] cursor-pointer"
+                  />
+                </div>
+              )}
+
+              <button
+                onClick={() => startNewGame()}
+                className="w-full py-3.5 rounded-lg bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] text-white font-black text-base tracking-wide shadow-lg cursor-pointer transition-all active:translate-y-0.5"
+              >
+                Play
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="bg-[#21201d] border border-[#383530] rounded-md px-3 py-2 flex items-center justify-between text-[11px]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#c2bfba]">
+                  <Cpu className="w-3.5 h-3.5 text-[#81b64c]" />
+                  <span>
+                    {lastEngineInfo
+                      ? `${lastEngineInfo.backend === "hf-docker" ? "Cloud" : "WASM"} · d=${lastEngineInfo.depth}`
+                      : activeCloudBadge
+                      ? "Cloud Ready"
+                      : wasmStatus.status === "ready"
+                      ? "WASM NNUE Ready"
+                      : "Warming up NNUE…"}
+                  </span>
+                </div>
+                <span className="font-mono text-[#9e9b95]">
+                  {lastEngineInfo?.nps ? `${Math.round(lastEngineInfo.nps / 1000)}k NPS` : `${movetimeMs}ms`}
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-[180px] bg-[#21201d] border border-[#383530] rounded-md overflow-y-auto p-1.5 text-sm font-semibold">
+                {movePairs.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-xs text-[#7c7972] py-12">
+                    Make the first move on the board!
+                  </div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {movePairs.map((row) => (
+                      <div
+                        key={row.num}
+                        className="grid grid-cols-[36px_1fr_1fr] items-center rounded px-1 py-0.5 odd:bg-[#262421]"
+                      >
+                        <span className="text-xs text-[#7c7972] font-mono">{row.num}.</span>
+                        <button
+                          onClick={() => {
+                            setViewPly(row.wIdx);
+                            setMobileSheetOpen(false);
+                          }}
+                          className={`text-left px-2 py-1 rounded cursor-pointer ${
+                            viewPly === row.wIdx
+                              ? "bg-[#4a4742] text-white"
+                              : "text-[#e6e4df] hover:bg-[#34312d]"
+                          }`}
+                        >
+                          {row.w}
+                        </button>
+                        {row.b ? (
+                          <button
+                            onClick={() => {
+                              setViewPly(row.bIdx);
+                              setMobileSheetOpen(false);
+                            }}
+                            className={`text-left px-2 py-1 rounded cursor-pointer ${
+                              viewPly === row.bIdx
+                                ? "bg-[#4a4742] text-white"
+                                : "text-[#e6e4df] hover:bg-[#34312d]"
+                            }`}
+                          >
+                            {row.b}
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                      </div>
+                    ))}
+                    <div ref={movesEndRef} />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  onClick={() => setViewPly(0)}
+                  disabled={viewPly === 0}
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronFirst className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setViewPly((v) => Math.max(0, v - 1))}
+                  disabled={viewPly === 0}
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setViewPly((v) => Math.min(sanMoves.length, v + 1))}
+                  disabled={viewPly === sanMoves.length}
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setViewPly(sanMoves.length)}
+                  disabled={viewPly === sanMoves.length}
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLast className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+                <button
+                  onClick={() => {
+                    setMobileSheetOpen(false);
+                    handleHint();
+                  }}
+                  disabled={hintLoading || Boolean(gameOver)}
+                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <Lightbulb className="w-4 h-4 text-[#f5c242]" />
+                  <span>{hintLoading ? "..." : "Hint"}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setMobileSheetOpen(false);
+                    handleTakeback();
+                  }}
+                  disabled={sanMoves.length === 0}
+                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 className="w-4 h-4 text-[#dcdad5]" />
+                  <span>Takeback</span>
+                </button>
+                <button
+                  onClick={() => setFlipped((f) => !f)}
+                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 text-[#dcdad5]" />
+                  <span>Flip</span>
+                </button>
+                <button
+                  onClick={handleResign}
+                  disabled={Boolean(gameOver)}
+                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#7f2d27] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <Flag className="w-4 h-4 text-[#eb6150]" />
+                  <span>Resign</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1 border-t border-[#383530]">
+                <button
+                  onClick={() => copyText("pgn", buildPgn())}
+                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedFlag === "pgn" ? (
+                    <Check className="w-3.5 h-3.5 text-[#81b64c]" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedFlag === "pgn" ? "Copied PGN" : "Copy PGN"}</span>
+                </button>
+                <button
+                  onClick={() => copyText("fen", displayedFen)}
+                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedFlag === "fen" ? (
+                    <Check className="w-3.5 h-3.5 text-[#81b64c]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedFlag === "fen" ? "Copied FEN" : "Copy FEN"}</span>
+                </button>
+                <button
+                  onClick={() => setGameStarted(false)}
+                  className="py-2 px-3 rounded bg-[#81b64c] hover:bg-[#93c85e] text-xs font-black text-white cursor-pointer"
+                >
+                  New
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === "bots" && (
+        <div className="flex-1 p-4 space-y-2.5 overflow-y-auto">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
+            Choose Your Opponent
+          </div>
+          {BOTS.map((bot) => {
+            const active = bot.id === selectedBot.id;
+            return (
+              <button
+                key={bot.id}
+                onClick={() => {
+                  setPlayMode("bot");
+                  startNewGame(bot);
+                }}
+                className={`w-full text-left p-3 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
+                  active
+                    ? "bg-[#34312c] border-[#81b64c]"
+                    : "bg-[#21201d] border-[#383530] hover:border-[#68645d]"
+                }`}
+              >
+                <div
+                  className="w-11 h-11 rounded-lg flex items-center justify-center text-xl shrink-0 border border-white/10"
+                  style={{ background: bot.avatarBg }}
+                >
+                  {bot.emoji}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-sm text-white">{bot.name}</span>
+                    <span className="text-xs font-bold" style={{ color: bot.accent }}>
+                      {bot.rating}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#383530] text-[#c2bfba]">
+                      {bot.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#9e9b95] mt-0.5 line-clamp-2">{bot.tagline}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeTab === "hosting" && (
+        <div className="flex-1 p-4 space-y-4 overflow-y-auto text-xs">
+          <div>
+            <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#9e9b95] mb-2">
+              <Palette className="w-3.5 h-3.5" />
+              <span>Board Theme</span>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {BOARD_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setThemeId(t.id)}
+                  className={`p-1.5 rounded-md border flex flex-col items-center gap-1 cursor-pointer ${
+                    themeId === t.id ? "border-[#81b64c] bg-[#34312c]" : "border-[#383530] bg-[#21201d]"
+                  }`}
+                >
+                  <div className="w-8 h-8 rounded overflow-hidden grid grid-cols-2 grid-rows-2">
+                    <div style={{ backgroundColor: t.light }} />
+                    <div style={{ backgroundColor: t.dark }} />
+                    <div style={{ backgroundColor: t.dark }} />
+                    <div style={{ backgroundColor: t.light }} />
+                  </div>
+                  <span className="text-[10px] font-bold">{t.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => setShowEvalBar((v) => !v)}
+              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
+            >
+              <span>Eval Bar</span>
+              <span className={showEvalBar ? "text-[#81b64c]" : "text-[#7c7972]"}>
+                {showEvalBar ? "ON" : "OFF"}
+              </span>
+            </button>
+            <button
+              onClick={() => setSoundEnabled((v) => !v)}
+              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
+            >
+              <span>Sound FX</span>
+              <span className={soundEnabled ? "text-[#81b64c]" : "text-[#7c7972]"}>
+                {soundEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
+          </div>
+
+          <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2.5">
+            <div className="font-bold text-white flex items-center gap-1.5">
+              <Cpu className="w-4 h-4 text-[#81b64c]" />
+              <span>Engine Backend</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "auto", label: "Auto" },
+                  { id: "wasm", label: "WASM Only" },
+                  { id: "cloud", label: "Cloud Only" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => {
+                    setBackendMode(m.id);
+                    window.localStorage.setItem("zeroxr_backend_mode", m.id);
+                  }}
+                  className={`py-1.5 rounded font-bold border cursor-pointer ${
+                    backendMode === m.id
+                      ? "bg-[#3c3934] border-[#81b64c] text-white"
+                      : "bg-[#262421] border-[#383530] text-[#9e9b95]"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1 text-[11px] text-[#c2bfba]">
+              <div className="flex justify-between">
+                <span>In-Browser WASM:</span>
+                <span className={wasmStatus.status === "ready" ? "text-[#81b64c] font-bold" : "text-[#e59e35]"}>
+                  {wasmStatus.status === "ready" ? "Ready (NNUE 12MB)" : wasmStatus.status}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>External Cloud C++:</span>
+                <span className={cloudStatus.ok ? "text-[#81b64c] font-bold" : "text-[#9e9b95]"}>
+                  {cloudStatus.ok ? `Online (${cloudStatus.threads || 2} threads)` : "Using WASM"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2">
+            <div className="font-bold text-white flex items-center gap-1.5">
+              <Cloud className="w-4 h-4 text-[#5b9bd5]" />
+              <span>Optional External Server URL</span>
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                placeholder="https://your-zeroxr-api.onrender.com"
+                value={customCloudUrl}
+                onChange={(e) => setCustomCloudUrl(e.target.value)}
+                className="flex-1 bg-[#191815] border border-[#3c3934] rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#81b64c]"
+              />
+              <button
+                onClick={() => {
+                  window.localStorage.setItem("zeroxr_cloud_url", customCloudUrl.trim());
+                  checkCloudHealth(customCloudUrl);
+                }}
+                className="px-3 py-1.5 rounded bg-[#3c3934] hover:bg-[#4a4742] font-bold text-white flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Test</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#302e2b] text-[#f3f2ef]">
-      {/* Left Navigation Sidebar (Chess.com style) */}
-      <aside className="bg-[#262421] border-b lg:border-b-0 lg:border-r border-[#3c3934] lg:w-[152px] shrink-0 flex lg:flex-col justify-between px-3 py-2.5 lg:py-4">
-        <div className="flex lg:flex-col items-center lg:items-stretch gap-2 lg:gap-1 w-full">
-          <div className="flex items-center gap-2 px-2 py-1 lg:mb-4">
+    <div
+      className={`${
+        gameStarted ? "h-[100dvh] lg:min-h-screen lg:h-auto overflow-hidden lg:overflow-visible" : "min-h-screen"
+      } flex flex-col lg:flex-row bg-[#302e2b] text-[#f3f2ef]`}
+    >
+      {/* Left Desktop Nav / Compact Mobile Header */}
+      <aside className="bg-[#262421] border-b lg:border-b-0 lg:border-r border-[#3c3934] lg:w-[152px] shrink-0 flex lg:flex-col justify-between px-2.5 sm:px-3 py-2 lg:py-4">
+        <div className="flex lg:flex-col items-center lg:items-stretch justify-between lg:justify-start gap-1.5 w-full">
+          <div className="flex items-center gap-2 px-1 py-0.5 lg:mb-4">
             <div className="w-7 h-7 rounded bg-[#81b64c] border-b-2 border-[#45753c] flex items-center justify-center text-white font-black text-base shadow">
               ♞
             </div>
             <div className="leading-tight">
-              <div className="font-black tracking-tight text-white text-base">ZeroXR</div>
+              <div className="font-black tracking-tight text-white text-sm sm:text-base">ZeroXR</div>
               <div className="text-[10px] font-semibold text-[#81b64c] uppercase tracking-wider hidden lg:block">
                 NNUE Engine
               </div>
             </div>
           </div>
 
-          <button
-            onClick={() => setActiveTab("play")}
-            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-bold transition-colors cursor-pointer ${
-              activeTab === "play"
-                ? "bg-[#3c3934] text-white"
-                : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
-            }`}
-          >
-            <Swords className="w-4 h-4 text-[#81b64c]" />
-            <span>Play</span>
-          </button>
+          <div className="flex lg:flex-col items-center lg:items-stretch gap-1">
+            <button
+              onClick={() => openMobileTab("play")}
+              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+                activeTab === "play"
+                  ? "bg-[#3c3934] text-white"
+                  : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
+              }`}
+            >
+              <Swords className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#81b64c]" />
+              <span>Play</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab("bots")}
-            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-bold transition-colors cursor-pointer ${
-              activeTab === "bots"
-                ? "bg-[#3c3934] text-white"
-                : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
-            }`}
-          >
-            <Bot className="w-4 h-4 text-[#e59e35]" />
-            <span>Bots</span>
-          </button>
+            <button
+              onClick={() => openMobileTab("bots")}
+              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+                activeTab === "bots"
+                  ? "bg-[#3c3934] text-white"
+                  : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#e59e35]" />
+              <span>Bots</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab("hosting")}
-            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-bold transition-colors cursor-pointer ${
-              activeTab === "hosting"
-                ? "bg-[#3c3934] text-white"
-                : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
-            }`}
-          >
-            <Cloud className="w-4 h-4 text-[#5b9bd5]" />
-            <span>Engine</span>
-          </button>
+            <button
+              onClick={() => openMobileTab("hosting")}
+              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+                activeTab === "hosting"
+                  ? "bg-[#3c3934] text-white"
+                  : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#5b9bd5]" />
+              <span>Engine</span>
+            </button>
+
+            <button
+              onClick={() => setSoundEnabled((s) => !s)}
+              className="lg:hidden p-1.5 rounded-md text-[#c2bfba] hover:bg-[#312f2b] cursor-pointer"
+              title="Toggle sound"
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
-        {/* Bottom quick toggles */}
         <div className="hidden lg:flex flex-col gap-2 pt-4 border-t border-[#3c3934]">
           <button
             onClick={() => setSoundEnabled((s) => !s)}
@@ -654,7 +1190,7 @@ export default function ZeroXRChessPage() {
                     : "bg-[#e59e35] animate-pulse"
                 }`}
               />
-              <span>{activeCloudBadge ? "HF Cloud" : "Browser WASM"}</span>
+              <span>{activeCloudBadge ? "Cloud Server" : "Browser WASM"}</span>
             </div>
             <div className="text-[#9e9b95] truncate">
               {wasmStatus.status === "ready" ? "NNUE 12MB Ready" : wasmStatus.message}
@@ -663,643 +1199,249 @@ export default function ZeroXRChessPage() {
         </div>
       </aside>
 
-      {/* Main Chess Arena Stage */}
-      <main className="flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-4 lg:gap-6 p-2 sm:p-4 lg:p-6 max-w-[1260px] w-full mx-auto">
-        {/* Left/Center: Eval Bar + Board + Player Strips */}
-        <div className="flex flex-col items-center w-full max-w-[600px] lg:max-w-[620px] gap-1.5">
-          {/* Top Player Strip */}
-          <PlayerStrip
-            name={
-              playMode === "local"
-                ? topIsWhite
-                  ? "Player 1 (White)"
-                  : "Player 2 (Black)"
-                : topIsBot
-                ? selectedBot.name
-                : "You"
-            }
-            rating={topIsBot ? selectedBot.rating : undefined}
-            badge={topIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
-            isBot={topIsBot}
-            avatarEmoji={topIsBot ? selectedBot.emoji : "👤"}
-            avatarBg={topIsBot ? selectedBot.avatarBg : undefined}
-            thinking={topIsBot && botThinking}
-            banter={topIsBot && gameStarted ? banter : undefined}
-            capturedPieces={topCaptured}
-            materialAdv={topAdv}
-            clockSeconds={topClock}
-            isClockActive={topClockActive}
-            isWhiteSide={topIsWhite}
-          />
-
-          {/* Board Row + Eval Bar */}
-          <div className="relative w-full flex items-stretch gap-2">
-            {showEvalBar && (
-              <div className="py-0.5">
-                <EvalBar whiteCp={whiteCp} whiteMate={whiteMate} flipped={flipped} />
-              </div>
-            )}
-
-            <div className="relative flex-1">
-              <ChessBoard
-                fen={displayedFen}
-                flipped={flipped}
-                theme={theme}
-                interactive={isPlayerTurn}
-                lastMove={displayedLastMove}
-                hintMove={viewPly === sanMoves.length ? hintMove : null}
-                onMove={handlePlayerMove}
-              />
-
-              {/* Game Over Overlay Card (Chess.com style) */}
-              {gameOver && (
-                <div className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
-                  <div className="bg-[#262421] border border-[#494640] rounded-xl shadow-2xl w-full max-w-[310px] overflow-hidden animate-fadeIn">
-                    <div className="bg-[#21201d] px-5 py-4 text-center border-b border-[#383530]">
-                      <div className="text-2xl mb-1">
-                        {gameOver.winner === "draw" ? "🤝" : "🏆"}
-                      </div>
-                      <h3 className="text-xl font-black text-white">{gameOver.title}</h3>
-                      <p className="text-xs font-semibold text-[#9e9b95] mt-0.5">
-                        {gameOver.subtitle}
-                      </p>
-                    </div>
-                    <div className="p-4 flex flex-col gap-2.5">
-                      <button
-                        onClick={() => startNewGame()}
-                        className="w-full py-2.5 rounded-md bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] font-bold text-white text-sm cursor-pointer transition-colors"
-                      >
-                        Rematch
-                      </button>
-                      <button
-                        onClick={() => setGameOver(null)}
-                        className="w-full py-2 rounded-md bg-[#3c3934] hover:bg-[#4b4843] font-semibold text-[#dcdad5] text-xs cursor-pointer transition-colors"
-                      >
-                        Inspect Final Board
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Player Strip */}
-          <PlayerStrip
-            name={
-              playMode === "local"
-                ? topIsWhite
-                  ? "Player 2 (Black)"
-                  : "Player 1 (White)"
-                : bottomIsBot
-                ? selectedBot.name
-                : "You"
-            }
-            rating={bottomIsBot ? selectedBot.rating : undefined}
-            badge={bottomIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
-            isBot={bottomIsBot}
-            avatarEmoji={bottomIsBot ? selectedBot.emoji : "👤"}
-            avatarBg={bottomIsBot ? selectedBot.avatarBg : undefined}
-            thinking={bottomIsBot && botThinking}
-            banter={bottomIsBot && gameStarted ? banter : undefined}
-            capturedPieces={bottomCaptured}
-            materialAdv={bottomAdv}
-            clockSeconds={bottomClock}
-            isClockActive={bottomClockActive}
-            isWhiteSide={!topIsWhite}
-          />
-        </div>
-
-        {/* Right Side Control Panel */}
-        <section className="w-full max-w-[600px] lg:w-[390px] bg-[#262421] border border-[#3c3934] rounded-lg shadow-xl flex flex-col overflow-hidden lg:max-h-[680px]">
-          {/* Panel Header Tabs */}
-          <div className="grid grid-cols-3 bg-[#21201d] border-b border-[#3c3934] text-xs font-bold">
-            <button
-              onClick={() => setActiveTab("play")}
-              className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                activeTab === "play"
-                  ? "border-[#81b64c] text-white bg-[#262421]"
-                  : "border-transparent text-[#9e9b95] hover:text-white"
-              }`}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>{gameStarted ? "Match" : "New Game"}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("bots")}
-              className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                activeTab === "bots"
-                  ? "border-[#81b64c] text-white bg-[#262421]"
-                  : "border-transparent text-[#9e9b95] hover:text-white"
-              }`}
-            >
-              <Bot className="w-3.5 h-3.5" />
-              <span>Select Bot</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("hosting")}
-              className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                activeTab === "hosting"
-                  ? "border-[#81b64c] text-white bg-[#262421]"
-                  : "border-transparent text-[#9e9b95] hover:text-white"
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Engine & UI</span>
-            </button>
-          </div>
-
-          {/* TAB 1: PLAY / MATCH */}
-          {activeTab === "play" && (
-            <div className="flex-1 flex flex-col justify-between p-4 gap-4 overflow-y-auto">
-              {!gameStarted ? (
-                <div className="flex flex-col gap-4">
-                  {/* Selected Opponent Preview */}
-                  <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3.5 flex items-center gap-3">
-                    <div
-                      className="w-12 h-12 rounded-lg flex items-center justify-center text-2xl shrink-0 border border-white/10"
-                      style={{ background: selectedBot.avatarBg }}
-                    >
-                      {selectedBot.emoji}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white truncate">{selectedBot.name}</span>
-                        <span className="text-xs font-bold text-[#81b64c]">
-                          {selectedBot.rating}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#9e9b95] mt-0.5 leading-snug">
-                        {selectedBot.tagline}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Mode Toggle: vs ZeroXR vs Friend 1v1 */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                      Mode
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => setPlayMode("bot")}
-                        className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
-                          playMode === "bot"
-                            ? "bg-[#3c3934] border-[#81b64c] text-white"
-                            : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
-                        }`}
-                      >
-                        <Bot className="w-4 h-4" />
-                        <span>vs ZeroXR Bot</span>
-                      </button>
-                      <button
-                        onClick={() => setPlayMode("local")}
-                        className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
-                          playMode === "local"
-                            ? "bg-[#3c3934] border-[#81b64c] text-white"
-                            : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
-                        }`}
-                      >
-                        <Users className="w-4 h-4" />
-                        <span>Pass & Play</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Color Selection */}
-                  {playMode === "bot" && (
-                    <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                        I Play As
-                      </label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(
-                          [
-                            { id: "w", label: "♔ White" },
-                            { id: "random", label: "🎲 Random" },
-                            { id: "b", label: "♚ Black" },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            onClick={() => setPlayerColorPref(opt.id)}
-                            className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                              playerColorPref === opt.id
-                                ? "bg-[#3c3934] border-[#81b64c] text-white"
-                                : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Time Control */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                      Time Control
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {TIME_CONTROLS.map((tc) => (
-                        <button
-                          key={tc.id}
-                          onClick={() => setTimeControl(tc)}
-                          className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                            timeControl.id === tc.id
-                              ? "bg-[#3c3934] border-[#81b64c] text-white"
-                              : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
-                          }`}
-                        >
-                          {tc.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Engine Think Time */}
-                  {playMode === "bot" && (
-                    <div>
-                      <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
-                        <span>ZeroXR Think Time</span>
-                        <span className="text-[#81b64c]">{movetimeMs} ms</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={200}
-                        max={2500}
-                        step={50}
-                        value={movetimeMs}
-                        onChange={(e) => setMovetimeMs(Number(e.target.value))}
-                        className="w-full accent-[#81b64c] cursor-pointer"
-                      />
-                    </div>
-                  )}
-
+      {/* Chess.com Mobile Horizontal Move Ticker Bar (replaces scrolling down for e4 / g5 etc.) */}
+      {gameStarted && (
+        <div className="lg:hidden shrink-0 h-9 bg-[#21201d] border-b border-[#383530] flex items-center justify-between px-2 gap-2">
+          <div className="flex-1 flex items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar text-xs font-semibold">
+            {sanMoves.length === 0 ? (
+              <span className="text-[#7c7972] text-[11px] px-1">
+                {wasmStatus.status === "ready" ? "Your move — ZeroXR 1.0 NNUE ready" : wasmStatus.message}
+              </span>
+            ) : (
+              movePairs.map((row) => (
+                <React.Fragment key={row.num}>
+                  <span className="text-[#7c7972] font-mono text-[11px] ml-1">{row.num}.</span>
                   <button
-                    onClick={() => startNewGame()}
-                    className="w-full py-3.5 rounded-lg bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] text-white font-black text-base tracking-wide shadow-lg cursor-pointer transition-all active:translate-y-0.5"
-                  >
-                    Play
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {/* Engine Telemetry Strip */}
-                  <div className="bg-[#21201d] border border-[#383530] rounded-md px-3 py-2 flex items-center justify-between text-[11px]">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#c2bfba]">
-                      <Cpu className="w-3.5 h-3.5 text-[#81b64c]" />
-                      <span>
-                        {lastEngineInfo
-                          ? `${lastEngineInfo.backend === "hf-docker" ? "HF Cloud" : "WASM"} · d=${lastEngineInfo.depth}`
-                          : activeCloudBadge
-                          ? "HF Cloud Ready"
-                          : wasmStatus.status === "ready"
-                          ? "WASM NNUE Ready"
-                          : "Warming up NNUE…"}
-                      </span>
-                    </div>
-                    <span className="font-mono text-[#9e9b95]">
-                      {lastEngineInfo?.nps
-                        ? `${Math.round(lastEngineInfo.nps / 1000)}k NPS`
-                        : `${movetimeMs}ms`}
-                    </span>
-                  </div>
-
-                  {/* 2-column SAN Move History */}
-                  <div className="flex-1 min-h-[190px] max-h-[300px] lg:max-h-none bg-[#21201d] border border-[#383530] rounded-md overflow-y-auto p-1.5 text-sm font-semibold">
-                    {movePairs.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-xs text-[#7c7972] py-12">
-                        Make the first move on the board!
-                      </div>
-                    ) : (
-                      <div className="space-y-0.5">
-                        {movePairs.map((row) => (
-                          <div
-                            key={row.num}
-                            className="grid grid-cols-[36px_1fr_1fr] items-center rounded px-1 py-0.5 odd:bg-[#262421]"
-                          >
-                            <span className="text-xs text-[#7c7972] font-mono">{row.num}.</span>
-                            <button
-                              onClick={() => setViewPly(row.wIdx)}
-                              className={`text-left px-2 py-1 rounded cursor-pointer ${
-                                viewPly === row.wIdx
-                                  ? "bg-[#4a4742] text-white"
-                                  : "text-[#e6e4df] hover:bg-[#34312d]"
-                              }`}
-                            >
-                              {row.w}
-                            </button>
-                            {row.b ? (
-                              <button
-                                onClick={() => setViewPly(row.bIdx)}
-                                className={`text-left px-2 py-1 rounded cursor-pointer ${
-                                  viewPly === row.bIdx
-                                    ? "bg-[#4a4742] text-white"
-                                    : "text-[#e6e4df] hover:bg-[#34312d]"
-                                }`}
-                              >
-                                {row.b}
-                              </button>
-                            ) : (
-                              <span />
-                            )}
-                          </div>
-                        ))}
-                        <div ref={movesEndRef} />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* History Navigation Bar */}
-                  <div className="grid grid-cols-4 gap-1.5">
-                    <button
-                      onClick={() => setViewPly(0)}
-                      disabled={viewPly === 0}
-                      className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      title="First move"
-                    >
-                      <ChevronFirst className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setViewPly((v) => Math.max(0, v - 1))}
-                      disabled={viewPly === 0}
-                      className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      title="Previous move"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setViewPly((v) => Math.min(sanMoves.length, v + 1))}
-                      disabled={viewPly === sanMoves.length}
-                      className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      title="Next move"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setViewPly(sanMoves.length)}
-                      disabled={viewPly === sanMoves.length}
-                      className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      title="Live move"
-                    >
-                      <ChevronLast className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Primary Action Toolbar */}
-                  <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
-                    <button
-                      onClick={handleHint}
-                      disabled={hintLoading || Boolean(gameOver)}
-                      className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Lightbulb className="w-4 h-4 text-[#f5c242]" />
-                      <span>{hintLoading ? "..." : "Hint"}</span>
-                    </button>
-                    <button
-                      onClick={handleTakeback}
-                      disabled={sanMoves.length === 0}
-                      className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Undo2 className="w-4 h-4 text-[#dcdad5]" />
-                      <span>Takeback</span>
-                    </button>
-                    <button
-                      onClick={() => setFlipped((f) => !f)}
-                      className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-4 h-4 text-[#dcdad5]" />
-                      <span>Flip</span>
-                    </button>
-                    <button
-                      onClick={handleResign}
-                      disabled={Boolean(gameOver)}
-                      className="py-2.5 rounded bg-[#3c3934] hover:bg-[#7f2d27] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Flag className="w-4 h-4 text-[#eb6150]" />
-                      <span>Resign</span>
-                    </button>
-                  </div>
-
-                  {/* Bottom PGN / FEN + New Game */}
-                  <div className="flex items-center gap-2 pt-1 border-t border-[#383530]">
-                    <button
-                      onClick={() => copyText("pgn", buildPgn())}
-                      className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedFlag === "pgn" ? <Check className="w-3.5 h-3.5 text-[#81b64c]" /> : <Download className="w-3.5 h-3.5" />}
-                      <span>{copiedFlag === "pgn" ? "Copied PGN" : "Copy PGN"}</span>
-                    </button>
-                    <button
-                      onClick={() => copyText("fen", displayedFen)}
-                      className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedFlag === "fen" ? <Check className="w-3.5 h-3.5 text-[#81b64c]" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedFlag === "fen" ? "Copied FEN" : "Copy FEN"}</span>
-                    </button>
-                    <button
-                      onClick={() => setGameStarted(false)}
-                      className="py-2 px-3 rounded bg-[#81b64c] hover:bg-[#93c85e] text-xs font-black text-white cursor-pointer"
-                    >
-                      Setup
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* TAB 2: BOT ROSTER */}
-          {activeTab === "bots" && (
-            <div className="flex-1 p-4 space-y-2.5 overflow-y-auto">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
-                Choose Your Opponent
-              </div>
-              {BOTS.map((bot) => {
-                const active = bot.id === selectedBot.id;
-                return (
-                  <button
-                    key={bot.id}
-                    onClick={() => {
-                      setPlayMode("bot");
-                      startNewGame(bot);
-                    }}
-                    className={`w-full text-left p-3 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
-                      active
-                        ? "bg-[#34312c] border-[#81b64c]"
-                        : "bg-[#21201d] border-[#383530] hover:border-[#68645d]"
+                    onClick={() => setViewPly(row.wIdx)}
+                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                      viewPly === row.wIdx ? "bg-[#4a4742] text-white" : "text-[#e6e4df]"
                     }`}
                   >
-                    <div
-                      className="w-11 h-11 rounded-lg flex items-center justify-center text-xl shrink-0 border border-white/10"
-                      style={{ background: bot.avatarBg }}
-                    >
-                      {bot.emoji}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-white">{bot.name}</span>
-                        <span className="text-xs font-bold" style={{ color: bot.accent }}>
-                          {bot.rating}
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#383530] text-[#c2bfba]">
-                          {bot.badge}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#9e9b95] mt-0.5 line-clamp-2">
-                        {bot.tagline}
-                      </p>
-                    </div>
+                    {row.w}
                   </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* TAB 3: ENGINE & UI HOSTING SETTINGS */}
-          {activeTab === "hosting" && (
-            <div className="flex-1 p-4 space-y-4 overflow-y-auto text-xs">
-              {/* Board Theme Picker */}
-              <div>
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#9e9b95] mb-2">
-                  <Palette className="w-3.5 h-3.5" />
-                  <span>Board Theme</span>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {BOARD_THEMES.map((t) => (
+                  {row.b && (
                     <button
-                      key={t.id}
-                      onClick={() => setThemeId(t.id)}
-                      className={`p-1.5 rounded-md border flex flex-col items-center gap-1 cursor-pointer ${
-                        themeId === t.id
-                          ? "border-[#81b64c] bg-[#34312c]"
-                          : "border-[#383530] bg-[#21201d]"
+                      onClick={() => setViewPly(row.bIdx)}
+                      className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                        viewPly === row.bIdx ? "bg-[#4a4742] text-white" : "text-[#e6e4df]"
                       }`}
                     >
-                      <div className="w-8 h-8 rounded overflow-hidden grid grid-cols-2 grid-rows-2">
-                        <div style={{ backgroundColor: t.light }} />
-                        <div style={{ backgroundColor: t.dark }} />
-                        <div style={{ backgroundColor: t.dark }} />
-                        <div style={{ backgroundColor: t.light }} />
+                      {row.b}
+                    </button>
+                  )}
+                </React.Fragment>
+              ))
+            )}
+            <span ref={mobileTickerEndRef} />
+          </div>
+          {lastEngineInfo && (
+            <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#81b64c] border border-[#3c3934]">
+              d={lastEngineInfo.depth}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Main Chess Arena Stage */}
+      <main
+        className={`flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-center ${
+          gameStarted ? "justify-between lg:justify-center py-1.5 sm:py-3 lg:p-6 min-h-0" : "p-2 sm:p-4 lg:p-6 gap-4"
+        } lg:gap-6 max-w-[1260px] w-full mx-auto`}
+      >
+        {/* Center Column: Top Player + Board + Bottom Player */}
+        <div
+          className={`flex flex-col items-center justify-center ${
+            gameStarted ? "px-2 sm:px-4 lg:px-0 w-full lg:max-w-[620px] flex-1 min-h-0 gap-1 sm:gap-1.5" : "w-full max-w-[600px] lg:max-w-[620px] gap-1.5"
+          }`}
+        >
+          {/* Container width matches square board so player bars line up 1:1 with board */}
+          <div
+            className="flex flex-col gap-1 w-full"
+            style={
+              gameStarted
+                ? { maxWidth: "min(96vw, calc(100dvh - 236px), 620px)" }
+                : { maxWidth: "600px" }
+            }
+          >
+            <PlayerStrip
+              name={
+                playMode === "local"
+                  ? topIsWhite
+                    ? "Player 1 (White)"
+                    : "Player 2 (Black)"
+                  : topIsBot
+                  ? selectedBot.name
+                  : "You"
+              }
+              rating={topIsBot ? selectedBot.rating : undefined}
+              badge={topIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
+              isBot={topIsBot}
+              avatarEmoji={topIsBot ? selectedBot.emoji : "👤"}
+              avatarBg={topIsBot ? selectedBot.avatarBg : undefined}
+              thinking={topIsBot && botThinking}
+              banter={topIsBot && gameStarted ? banter : undefined}
+              capturedPieces={topCaptured}
+              materialAdv={topAdv}
+              clockSeconds={topClock}
+              isClockActive={topClockActive}
+              isWhiteSide={topIsWhite}
+            />
+
+            <div className="relative w-full flex items-stretch gap-1.5 sm:gap-2">
+              {showEvalBar && (
+                <div className="py-0.5">
+                  <EvalBar whiteCp={whiteCp} whiteMate={whiteMate} flipped={flipped} />
+                </div>
+              )}
+
+              <div className="relative flex-1">
+                <ChessBoard
+                  fen={displayedFen}
+                  flipped={flipped}
+                  theme={theme}
+                  interactive={isPlayerTurn}
+                  lastMove={displayedLastMove}
+                  hintMove={viewPly === sanMoves.length ? hintMove : null}
+                  onMove={handlePlayerMove}
+                />
+
+                {gameOver && (
+                  <div className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+                    <div className="bg-[#262421] border border-[#494640] rounded-xl shadow-2xl w-full max-w-[300px] overflow-hidden animate-fadeIn">
+                      <div className="bg-[#21201d] px-5 py-4 text-center border-b border-[#383530]">
+                        <div className="text-2xl mb-1">{gameOver.winner === "draw" ? "🤝" : "🏆"}</div>
+                        <h3 className="text-xl font-black text-white">{gameOver.title}</h3>
+                        <p className="text-xs font-semibold text-[#9e9b95] mt-0.5">{gameOver.subtitle}</p>
                       </div>
-                      <span className="text-[10px] font-bold">{t.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* UI Toggles */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setShowEvalBar((v) => !v)}
-                  className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
-                >
-                  <span>Eval Bar</span>
-                  <span className={showEvalBar ? "text-[#81b64c]" : "text-[#7c7972]"}>
-                    {showEvalBar ? "ON" : "OFF"}
-                  </span>
-                </button>
-                <button
-                  onClick={() => setSoundEnabled((v) => !v)}
-                  className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
-                >
-                  <span>Sound FX</span>
-                  <span className={soundEnabled ? "text-[#81b64c]" : "text-[#7c7972]"}>
-                    {soundEnabled ? "ON" : "OFF"}
-                  </span>
-                </button>
-              </div>
-
-              {/* Engine Execution Mode */}
-              <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2.5">
-                <div className="font-bold text-white flex items-center gap-1.5">
-                  <Cpu className="w-4 h-4 text-[#81b64c]" />
-                  <span>Engine Backend</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: "auto", label: "Auto" },
-                      { id: "wasm", label: "WASM Only" },
-                      { id: "cloud", label: "Cloud Only" },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => {
-                        setBackendMode(m.id);
-                        window.localStorage.setItem("zeroxr_backend_mode", m.id);
-                      }}
-                      className={`py-1.5 rounded font-bold border cursor-pointer ${
-                        backendMode === m.id
-                          ? "bg-[#3c3934] border-[#81b64c] text-white"
-                          : "bg-[#262421] border-[#383530] text-[#9e9b95]"
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="space-y-1 text-[11px] text-[#c2bfba]">
-                  <div className="flex justify-between">
-                    <span>In-Browser WASM:</span>
-                    <span
-                      className={
-                        wasmStatus.status === "ready" ? "text-[#81b64c] font-bold" : "text-[#e59e35]"
-                      }
-                    >
-                      {wasmStatus.status === "ready" ? "Ready (NNUE 12MB)" : wasmStatus.status}
-                    </span>
+                      <div className="p-4 flex flex-col gap-2.5">
+                        <button
+                          onClick={() => startNewGame()}
+                          className="w-full py-2.5 rounded-md bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] font-bold text-white text-sm cursor-pointer transition-colors"
+                        >
+                          Rematch
+                        </button>
+                        <button
+                          onClick={() => setGameOver(null)}
+                          className="w-full py-2 rounded-md bg-[#3c3934] hover:bg-[#4b4843] font-semibold text-[#dcdad5] text-xs cursor-pointer transition-colors"
+                        >
+                          Inspect Final Board
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span>HF Cloud Docker:</span>
-                    <span className={cloudStatus.ok ? "text-[#81b64c] font-bold" : "text-[#9e9b95]"}>
-                      {cloudStatus.ok
-                        ? `Online (${cloudStatus.threads || 2} threads)`
-                        : "Not linked yet"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Link Hugging Face Space URL */}
-              <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2">
-                <div className="font-bold text-white flex items-center gap-1.5">
-                  <Cloud className="w-4 h-4 text-[#5b9bd5]" />
-                  <span>Link Hugging Face Docker Server (Optional)</span>
-                </div>
-                <p className="text-[11px] text-[#9e9b95] leading-relaxed">
-                  Built-in WASM already runs ZeroXR 1.0 NNUE locally in your friend&apos;s browser.
-                  Deploy <code className="text-[#e6e4df]">hf-space/</code> for 2-vCPU cloud C++
-                  speed and paste its URL here (or set <code className="text-[#e6e4df]">ZEROXR_ENGINE_URL</code> on Vercel):
-                </p>
-                <div className="flex gap-1.5">
-                  <input
-                    type="url"
-                    placeholder="https://your-name-zeroxr.hf.space"
-                    value={customCloudUrl}
-                    onChange={(e) => setCustomCloudUrl(e.target.value)}
-                    className="flex-1 bg-[#191815] border border-[#3c3934] rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#81b64c]"
-                  />
-                  <button
-                    onClick={() => {
-                      window.localStorage.setItem("zeroxr_cloud_url", customCloudUrl.trim());
-                      checkCloudHealth(customCloudUrl);
-                    }}
-                    className="px-3 py-1.5 rounded bg-[#3c3934] hover:bg-[#4a4742] font-bold text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Test</span>
-                  </button>
-                </div>
+                )}
               </div>
             </div>
-          )}
+
+            <PlayerStrip
+              name={
+                playMode === "local"
+                  ? topIsWhite
+                    ? "Player 2 (Black)"
+                    : "Player 1 (White)"
+                  : bottomIsBot
+                  ? selectedBot.name
+                  : "You"
+              }
+              rating={bottomIsBot ? selectedBot.rating : undefined}
+              badge={bottomIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
+              isBot={bottomIsBot}
+              avatarEmoji={bottomIsBot ? selectedBot.emoji : "👤"}
+              avatarBg={bottomIsBot ? selectedBot.avatarBg : undefined}
+              thinking={bottomIsBot && botThinking}
+              banter={bottomIsBot && gameStarted ? banter : undefined}
+              capturedPieces={bottomCaptured}
+              materialAdv={bottomAdv}
+              clockSeconds={bottomClock}
+              isClockActive={bottomClockActive}
+              isWhiteSide={!topIsWhite}
+            />
+          </div>
+        </div>
+
+        {/* Desktop Right Side Panel (and Mobile Pre-Game Setup Panel) */}
+        <section
+          className={`${
+            gameStarted ? "hidden lg:flex" : "flex"
+          } w-full max-w-[600px] lg:w-[390px] bg-[#262421] border border-[#3c3934] rounded-lg shadow-xl flex-col overflow-hidden lg:max-h-[680px]`}
+        >
+          {panelContent}
         </section>
       </main>
+
+      {/* Chess.com Mobile Fixed Bottom Action Bar (when game is active) */}
+      {gameStarted && (
+        <nav className="lg:hidden shrink-0 h-14 bg-[#262421] border-t border-[#3c3934] grid grid-cols-5 items-center text-[10px] font-bold text-[#c2bfba] px-1">
+          <button
+            onClick={() => {
+              setActiveTab("play");
+              setMobileSheetOpen(true);
+            }}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 hover:text-white cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[#81b64c]" />
+            <span>Options</span>
+          </button>
+
+          <button
+            onClick={() => setViewPly((v) => Math.max(0, v - 1))}
+            disabled={viewPly === 0}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+
+          <button
+            onClick={handleHint}
+            disabled={hintLoading || Boolean(gameOver)}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
+          >
+            <Lightbulb className="w-4 h-4 text-[#f5c242]" />
+            <span>{hintLoading ? "..." : "Hint"}</span>
+          </button>
+
+          <button
+            onClick={handleTakeback}
+            disabled={sanMoves.length === 0}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
+          >
+            <Undo2 className="w-4 h-4" />
+            <span>Undo</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("play");
+              setMobileSheetOpen(true);
+            }}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 hover:text-white cursor-pointer"
+          >
+            <List className="w-4 h-4" />
+            <span>Moves</span>
+          </button>
+        </nav>
+      )}
+
+      {/* Mobile Slide-Up Drawer Sheet when opening Options/Moves/Bots/Engine mid-game */}
+      {mobileSheetOpen && gameStarted && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/60 flex items-end">
+          <div className="w-full max-h-[82dvh] bg-[#262421] border-t border-[#4a4742] rounded-t-2xl flex flex-col overflow-hidden animate-fadeIn">
+            <div className="flex items-center justify-between px-4 py-2.5 bg-[#21201d] border-b border-[#383530]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#9e9b95]">
+                ZeroXR Game Menu
+              </span>
+              <button
+                onClick={() => setMobileSheetOpen(false)}
+                className="p-1 rounded hover:bg-[#3c3934] text-[#c2bfba] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {panelContent}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

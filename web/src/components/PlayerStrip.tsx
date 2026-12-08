@@ -42,9 +42,9 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
   isWhiteSide,
 }) => {
   return (
-    <div className="flex flex-col gap-1.5 w-full">
+    <div className="flex flex-col gap-1 w-full">
       {isBot && banter && (
-        <div className="flex items-center gap-2 ml-12 animate-fadeIn">
+        <div className="hidden sm:flex items-center gap-2 ml-12 animate-fadeIn">
           <div className="relative bg-[#383632] text-[#e6e4df] text-xs px-3 py-1.5 rounded-lg border border-[#4a4742] shadow-md max-w-full">
             <span className="absolute -bottom-1.5 left-3 w-2.5 h-2.5 bg-[#383632] border-r border-b border-[#4a4742] rotate-45" />
             <span className="relative z-10">{banter}</span>
@@ -52,10 +52,10 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 px-0.5 py-1">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-0.5 py-0.5 sm:py-1">
+        <div className="flex items-center gap-2 min-w-0">
           <div
-            className="w-10 h-10 rounded-[6px] flex items-center justify-center text-lg shadow-inner shrink-0 border border-white/10 relative"
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-[6px] flex items-center justify-center text-base sm:text-lg shadow-inner shrink-0 border border-white/10 relative"
             style={{ background: avatarBg }}
           >
             <span>{avatarEmoji}</span>
@@ -65,13 +65,13 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
           </div>
 
           <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-sm text-[#f3f2ef] truncate">{name}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-bold text-xs sm:text-sm text-[#f3f2ef] truncate">{name}</span>
               {rating ? (
-                <span className="text-xs font-semibold text-[#b3b0aa]">({rating})</span>
+                <span className="text-[11px] sm:text-xs font-semibold text-[#b3b0aa]">({rating})</span>
               ) : null}
               {badge && (
-                <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#3c3934] text-[#9ec772] border border-[#4e4b45]">
+                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#3c3934] text-[#9ec772] border border-[#4e4b45]">
                   {badge}
                 </span>
               )}
@@ -82,10 +82,16 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1 min-h-[18px]">
+            {isBot && banter && (
+              <div className="sm:hidden text-[11px] text-[#b3b0aa] truncate leading-tight">
+                “{banter}”
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 min-h-[16px]">
               <div className="flex items-center -space-x-1.5">
                 {capturedPieces.map((cp, idx) => (
-                  <div key={`${cp}-${idx}`} className="w-4 h-4 opacity-90">
+                  <div key={`${cp}-${idx}`} className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-90">
                     <ChessPiece piece={cp} />
                   </div>
                 ))}
@@ -99,7 +105,7 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
 
         {clockSeconds !== null && (
           <div
-            className={`px-3 py-1.5 rounded-[5px] font-mono font-bold text-base sm:text-lg tabular-nums shrink-0 border transition-colors ${
+            className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] font-mono font-bold text-sm sm:text-lg tabular-nums shrink-0 border transition-colors ${
               isClockActive
                 ? isWhiteSide
                   ? "bg-[#f4f3ef] text-[#22201d] border-white shadow-sm"

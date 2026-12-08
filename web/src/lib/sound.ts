@@ -1,11 +1,15 @@
 type SoundKind = "move" | "capture" | "check" | "castle" | "promote" | "gameEnd" | "illegal";
 
 let ctx: AudioContext | null = null;
+const buffers: Partial<Record<"move" | "snap", AudioBuffer>> = {};
+let loadingStarted = false;
 
 function getAudioCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!ctx) {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioCtx) ctx = new AudioCtx();
   }
   if (ctx && ctx.state === "suspended") {
@@ -14,19 +18,59 @@ function getAudioCtx(): AudioContext | null {
   return ctx;
 }
 
-function tone(freq: number, dur: number, type: OscillatorType, gainVal: number, delay = 0) {
+async function fetchAndDecode(key: "move" | "snap", url: string) {
   const c = getAudioCtx();
   if (!c) return;
-  const t = c.currentTime + delay;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const arr = await res.arrayBuffer();
+    buffers[key] = await c.decodeAudioData(arr);
+  } catch {
+    // fallback handled gracefully
+  }
+}
+
+export function warmupChessSounds() {
+  if (loadingStarted || typeof window === "undefined") return;
+  loadingStarted = true;
+  fetchAndDecode("move", "/sounds/move.mp3");
+  fetchAndDecode("snap", "/sounds/snap.mp3");
+}
+
+function playBuffer(
+  key: "move" | "snap",
+  gainVal = 0.85,
+  rate = 1.0,
+  delaySec = 0
+) {
+  const c = getAudioCtx();
+  const buf = buffers[key];
+  if (!c || !buf) return false;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(gainVal, c.currentTime + delaySec);
+
+  src.connect(gain);
+  gain.connect(c.destination);
+  src.start(c.currentTime + delaySec);
+  return true;
+}
+
+function softChime(freq: number, dur: number, gainVal: number, delaySec = 0) {
+  const c = getAudioCtx();
+  if (!c) return;
+  const t = c.currentTime + delaySec;
   const osc = c.createOscillator();
   const gain = c.createGain();
-  osc.type = type;
+  osc.type = "sine";
   osc.frequency.setValueAtTime(freq, t);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.55), t + dur);
-
-  gain.gain.setValueAtTime(gainVal, t);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
+  gain.gain.setValueAtTime(0.001, t);
+  gain.gain.linearRampToValueAtTime(gainVal, t + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   osc.connect(gain);
   gain.connect(c.destination);
   osc.start(t);
@@ -36,36 +80,41 @@ function tone(freq: number, dur: number, type: OscillatorType, gainVal: number, 
 export function playChessSound(kind: SoundKind, enabled = true) {
   if (!enabled) return;
   try {
+    warmupChessSounds();
+
     switch (kind) {
       case "move":
-        tone(220, 0.055, "triangle", 0.16);
+        playBuffer("move", 0.9, 1.0, 0);
         break;
       case "capture":
-        tone(160, 0.08, "sawtooth", 0.18);
-        tone(310, 0.04, "triangle", 0.12);
+        playBuffer("snap", 0.95, 0.95, 0);
+        playBuffer("move", 0.55, 0.82, 0.012);
         break;
       case "castle":
-        tone(220, 0.05, "triangle", 0.14, 0);
-        tone(260, 0.06, "triangle", 0.15, 0.07);
-        break;
-      case "promote":
-        tone(392, 0.08, "sine", 0.16, 0);
-        tone(523, 0.11, "sine", 0.18, 0.06);
+        playBuffer("move", 0.85, 1.06, 0);
+        playBuffer("move", 0.9, 0.92, 0.085);
         break;
       case "check":
-        tone(540, 0.09, "square", 0.12, 0);
-        tone(420, 0.11, "triangle", 0.14, 0.04);
+        playBuffer("snap", 0.8, 1.1, 0);
+        softChime(880, 0.14, 0.14, 0.005);
+        softChime(1318.5, 0.16, 0.1, 0.025);
+        break;
+      case "promote":
+        playBuffer("move", 0.75, 1.1, 0);
+        softChime(587.3, 0.12, 0.14, 0.02);
+        softChime(880, 0.18, 0.15, 0.08);
         break;
       case "gameEnd":
-        tone(330, 0.12, "triangle", 0.16, 0);
-        tone(440, 0.14, "triangle", 0.16, 0.09);
-        tone(554, 0.22, "sine", 0.18, 0.18);
+        playBuffer("snap", 0.7, 0.9, 0);
+        softChime(523.25, 0.18, 0.14, 0.02);
+        softChime(659.25, 0.22, 0.14, 0.1);
+        softChime(783.99, 0.34, 0.16, 0.18);
         break;
       case "illegal":
-        tone(130, 0.09, "sawtooth", 0.1);
+        playBuffer("move", 0.45, 0.58, 0);
         break;
     }
   } catch {
-    // Ignore audio context errors on strict mobile policies
+    // Ignore strict browser audio lock before interaction
   }
 }
