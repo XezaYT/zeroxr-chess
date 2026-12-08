@@ -8,7 +8,7 @@ async function ensureReady() {
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    self.postMessage({ type: "status", status: "loading", message: "Loading ZeroXR WASM & NNUE brain (12 MB)..." });
+    self.postMessage({ type: "status", status: "loading", message: "Loading ZeroXR WASM & NNUE weights" });
 
     importScripts("/engine/zeroxr.js");
     if (typeof createZeroXRModule !== "function") {
@@ -37,7 +37,7 @@ async function ensureReady() {
       type: "status",
       status: "ready",
       nnueLoaded: true,
-      message: "ZeroXR 1.0 NNUE ready in browser",
+      message: "ZeroXR 2.0 NNUE ready",
     });
   })();
 
@@ -156,7 +156,7 @@ self.onmessage = async (event) => {
         result: {
           ...parsed,
           timeMs: parsed.timeMs || wallMs,
-          engine: "ZeroXR 1.0 NNUE (WASM)",
+          engine: "ZeroXR 2.0 NNUE (WASM)",
           backend: "wasm",
           threads: 1,
         },

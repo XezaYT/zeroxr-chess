@@ -35,21 +35,21 @@ export const EvalBar: React.FC<EvalBarProps> = ({ whiteCp, whiteMate, flipped })
       title={`Evaluation: ${label}`}
     >
       <div
-        className="w-full transition-all duration-500 ease-out"
+        className="w-full transition-[height] duration-300 ease-out"
         style={{
           height: `${flipped ? whitePct : blackPct}%`,
           backgroundColor: flipped ? "#f0efe9" : "#3a3834",
         }}
       />
       <div
-        className="w-full transition-all duration-500 ease-out"
+        className="w-full transition-[height] duration-300 ease-out"
         style={{
           height: `${flipped ? blackPct : whitePct}%`,
           backgroundColor: flipped ? "#3a3834" : "#f0efe9",
         }}
       />
       <span
-        className="absolute left-0 right-0 text-center font-bold tracking-tighter leading-none pointer-events-none"
+        className="absolute left-0 right-0 text-center font-semibold tabular-nums leading-none pointer-events-none"
         style={{
           fontSize: "9px",
           top: (flipped ? whiteAhead : !whiteAhead) ? "6px" : "auto",

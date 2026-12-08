@@ -64,28 +64,28 @@ function fxCellStyle(kind: FxKind): React.CSSProperties {
   switch (kind) {
     case "summon":
       return {
-        boxShadow: "inset 0 0 18px rgba(52, 211, 153, 0.95)",
-        backgroundColor: "rgba(16, 185, 129, 0.28)",
+        border: "2px solid rgba(76, 195, 138, 0.85)",
+        backgroundColor: "rgba(76, 195, 138, 0.24)",
       };
     case "void":
       return {
-        boxShadow: "inset 0 0 18px rgba(168, 85, 247, 0.95)",
-        backgroundColor: "rgba(147, 51, 234, 0.30)",
+        border: "2px solid rgba(217, 119, 6, 0.85)",
+        backgroundColor: "rgba(217, 119, 6, 0.22)",
       };
     case "betray":
       return {
-        boxShadow: "inset 0 0 18px rgba(232, 121, 249, 0.95)",
-        backgroundColor: "rgba(217, 70, 239, 0.30)",
+        border: "2px solid rgba(229, 158, 53, 0.9)",
+        backgroundColor: "rgba(229, 158, 53, 0.26)",
       };
     case "omnipotent":
       return {
-        boxShadow: "inset 0 0 18px rgba(250, 204, 21, 0.95)",
-        backgroundColor: "rgba(234, 179, 8, 0.32)",
+        border: "2px solid rgba(250, 204, 21, 0.9)",
+        backgroundColor: "rgba(234, 179, 8, 0.26)",
       };
     case "eat":
       return {
-        boxShadow: "inset 0 0 22px rgba(239, 68, 68, 0.95)",
-        backgroundColor: "rgba(220, 38, 38, 0.42)",
+        border: "2px solid rgba(229, 72, 77, 0.95)",
+        backgroundColor: "rgba(229, 72, 77, 0.36)",
       };
   }
 }
@@ -440,19 +440,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   return (
     <div
       className={`relative w-full aspect-square ${
-        showOuterRing ? "p-[8.3333%] rounded-lg bg-[#160e20]/75 border border-[#581c87]/55" : ""
-      } transition-all`}
+        showOuterRing ? "p-[8.3333%] rounded-lg bg-[#21201d] border border-[#3c3934]" : ""
+      }`}
     >
-      {/* Subtle Reality Void Ring label when empty in OneXR mode */}
+      {/* Subtle Outer Perimeter caption when empty in OneXR mode */}
       {showOuterRing && !hasOuterPieces && (
-        <div className="absolute top-1 left-1/2 -translate-x-1/2 text-[9px] font-bold uppercase tracking-widest text-[#a855f7]/60 pointer-events-none">
-          Outer Reality Void
+        <div className="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] font-medium text-[#8a847a] pointer-events-none">
+          Outer ring
         </div>
       )}
 
       {/* Outside-of-the-Chess-Box Reality Manipulation Pieces */}
       {outerPieces.map((op) => {
         const alongPct = `${8.3333 + (op.slot + 0.5) * 10.4167}%`;
+        const isBlack = op.piece[0] === "b";
         const posStyle: React.CSSProperties =
           op.edge === "top"
             ? { top: "4.1667%", left: alongPct, transform: "translate(-50%, -50%)" }
@@ -466,12 +467,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           <div
             key={op.id}
             style={posStyle}
-            className="absolute z-30 flex flex-col items-center pointer-events-none animate-fadeIn transition-all duration-300 ease-out"
+            className="absolute z-30 flex flex-col items-center pointer-events-none animate-fadeIn transition-[left,top,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           >
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#1d1428]/95 border border-[#c084fc] shadow-[0_0_12px_rgba(192,132,252,0.85)] p-0.5">
+            <div
+              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#262421] border p-0.5 ${
+                isBlack ? "border-[#e59e35]" : "border-[#7c7972]"
+              }`}
+            >
               <ChessPiece piece={op.piece} />
             </div>
-            <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-tighter px-1 rounded bg-[#3b0764]/95 text-[#f3e8ff] border border-[#c084fc]/60 -mt-1 whitespace-nowrap">
+            <span className="text-[8px] font-medium font-mono px-1 rounded bg-[#262421] text-[#dcdad5] border border-white/10 -mt-1 whitespace-nowrap">
               {op.tag}
             </span>
           </div>
@@ -521,8 +526,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         ref={boardRef}
         onContextMenu={(e) => e.preventDefault()}
         onPointerMove={handlePointerMove}
-        className={`relative w-full h-full aspect-square rounded-[4px] overflow-hidden shadow-2xl select-none touch-none ${
-          showOuterRing ? "ring-2 ring-[#c084fc]/60" : ""
+        className={`relative w-full h-full aspect-square rounded-[4px] overflow-hidden shadow-xl select-none touch-none ${
+          showOuterRing ? "ring-1 ring-[#e59e35]/45" : ""
         }`}
       >
         <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
@@ -557,7 +562,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               >
                 {fx && (
                   <div
-                    className="absolute inset-0 pointer-events-none z-10 animate-pulse"
+                    className="absolute inset-0 pointer-events-none z-10"
                     style={fxCellStyle(fx)}
                   />
                 )}
@@ -638,7 +643,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         {/* Floating Cue #2: Circular Target Halo */}
         {dragState && hoverCoords && (
           <div
-            className="absolute pointer-events-none z-25 rounded-full transition-all duration-75 ease-out"
+            className="absolute pointer-events-none z-[25] rounded-full transition-[left,top,border-color] duration-75 ease-out"
             style={{
               width: "26%",
               height: "26%",

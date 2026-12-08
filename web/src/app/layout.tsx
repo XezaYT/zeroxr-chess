@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ZeroXR Chess — Play vs ZeroXR 1.0 NNUE",
+  title: "ZeroXR Chess",
   description:
-    "Play online against ZeroXR 1.0 NNUE (~2800 Elo custom C++20 chess engine trained on Kaggle GPU) with WebAssembly + Cloud Docker support.",
+    "Play chess in your browser against ZeroXR 2.0 NNUE (3000 Elo) and OneXR 9999.",
 };
 
 export default function RootLayout({

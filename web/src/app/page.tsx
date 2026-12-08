@@ -12,35 +12,60 @@ import {
   Cloud,
   Copy,
   Cpu,
+  Crown,
   Download,
   Flag,
+  Handshake,
   Lightbulb,
   List,
+  Orbit,
   Palette,
   Play,
   RefreshCw,
   RotateCcw,
   Settings,
+  Shuffle,
+  Skull,
   SlidersHorizontal,
-  Sparkles,
   Swords,
+  Trophy,
   Undo2,
+  User,
   Users,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { EvalBar } from "@/components/EvalBar";
 import { PlayerStrip } from "@/components/PlayerStrip";
-import { PieceCode } from "@/components/ChessPiece";
+import { ChessPiece, PieceCode } from "@/components/ChessPiece";
 import {
   BOARD_THEMES,
   BOTS,
+  BotIconKind,
   BotProfile,
   TIME_CONTROLS,
   TimeControl,
 } from "@/lib/bots";
+
+function renderBotIcon(kind: BotIconKind, accent: string) {
+  switch (kind) {
+    case "bot":
+      return <Bot className="w-5 h-5" style={{ color: accent }} strokeWidth={1.6} />;
+    case "knight":
+      return <ChessPiece piece="wn" className="w-6 h-6" />;
+    case "rook":
+      return <ChessPiece piece="br" className="w-6 h-6" />;
+    case "bolt":
+      return <Zap className="w-5 h-5" style={{ color: accent }} strokeWidth={1.6} />;
+    case "skull":
+      return <Skull className="w-5 h-5" style={{ color: accent }} strokeWidth={1.6} />;
+    case "orbit":
+      return <Orbit className="w-5 h-5" style={{ color: accent }} strokeWidth={1.6} />;
+  }
+}
 import {
   EngineBackendMode,
   EngineSearchResult,
@@ -299,16 +324,16 @@ export default function ZeroXRChessPage() {
         setBanter(pickRandom(bot.banter.mate));
         setGameOver({
           winner,
-          title: `${winnerName} Won!`,
-          subtitle: "by Checkmate",
+          title: `${winnerName} won`,
+          subtitle: "by checkmate",
         });
         return true;
       }
       if (chess.isDraw()) {
-        let subtitle = "by Agreement / Rule";
-        if (chess.isStalemate()) subtitle = "by Stalemate";
-        else if (chess.isThreefoldRepetition()) subtitle = "by Repetition";
-        else if (chess.isInsufficientMaterial()) subtitle = "by Insufficient Material";
+        let subtitle = "by agreement or rule";
+        if (chess.isStalemate()) subtitle = "by stalemate";
+        else if (chess.isThreefoldRepetition()) subtitle = "by repetition";
+        else if (chess.isInsufficientMaterial()) subtitle = "by insufficient material";
         playChessSound("gameEnd", soundEnabled);
         setGameOver({
           winner: "draw",
@@ -333,9 +358,9 @@ export default function ZeroXRChessPage() {
               winner: "black",
               title:
                 playMode === "bot" && playerColor === "b"
-                  ? "You Won!"
-                  : `${playMode === "bot" ? selectedBot.name : "Black"} Won!`,
-              subtitle: "on Time",
+                  ? "You won"
+                  : `${playMode === "bot" ? selectedBot.name : "Black"} won`,
+              subtitle: "on time",
             });
             playChessSound("gameEnd", soundEnabled);
             return 0;
@@ -350,9 +375,9 @@ export default function ZeroXRChessPage() {
               winner: "white",
               title:
                 playMode === "bot" && playerColor === "w"
-                  ? "You Won!"
-                  : `${playMode === "bot" ? selectedBot.name : "White"} Won!`,
-              subtitle: "on Time",
+                  ? "You won"
+                  : `${playMode === "bot" ? selectedBot.name : "White"} won`,
+              subtitle: "on time",
             });
             playChessSound("gameEnd", soundEnabled);
             return 0;
@@ -482,18 +507,18 @@ export default function ZeroXRChessPage() {
             playChessSound("gameEnd", soundEnabled);
             setGameOver({
               winner: "black",
-              title: "OneXR 9999 Won!",
+              title: "OneXR 9999 won",
               subtitle:
                 res.stageUsed === 9
-                  ? "Stage 9 — Devoured your King in the opening!"
-                  : "Reality Collapse — Your King was erased!",
+                  ? "Stage 9: devoured your king in the opening"
+                  : "Reality collapse: your king was removed",
             });
           } else if (generateRuleMoves(res.nextGrid, "w").length === 0) {
             playChessSound("gameEnd", soundEnabled);
             setGameOver({
               winner: "black",
-              title: "OneXR 9999 Won!",
-              subtitle: `Stage ${res.stageUsed} — Reality Lock (no legal White moves left)`,
+              title: "OneXR 9999 won",
+              subtitle: `Stage ${res.stageUsed}: no legal White moves remain`,
             });
           } else if (res.stageUsed >= 7) {
             playChessSound("promote", soundEnabled);
@@ -672,8 +697,8 @@ export default function ZeroXRChessPage() {
         playChessSound("gameEnd", soundEnabled);
         setGameOver({
           winner: "white",
-          title: "You Defeated OneXR 9999!",
-          subtitle: "Captured all OneXR Kings across the board!",
+          title: "You defeated OneXR 9999",
+          subtitle: "Captured every OneXR king on the board",
         });
       }
       return true;
@@ -763,8 +788,8 @@ export default function ZeroXRChessPage() {
     playChessSound("gameEnd", soundEnabled);
     setGameOver({
       winner: playerColor === "w" ? "black" : "white",
-      title: `${selectedBot.name} Won!`,
-      subtitle: "by Resignation",
+      title: `${selectedBot.name} won`,
+      subtitle: "by resignation",
     });
   };
 
@@ -846,7 +871,7 @@ export default function ZeroXRChessPage() {
 
   const panelContent = (
     <>
-      <div className="grid grid-cols-3 bg-[#21201d] border-b border-[#3c3934] text-xs font-bold shrink-0">
+      <div className="grid grid-cols-3 bg-[#21201d] border-b border-[#3c3934] text-xs font-medium shrink-0">
         <button
           onClick={() => setActiveTab("play")}
           className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
@@ -855,8 +880,8 @@ export default function ZeroXRChessPage() {
               : "border-transparent text-[#9e9b95] hover:text-white"
           }`}
         >
-          <Play className="w-3.5 h-3.5" />
-          <span>{gameStarted ? "Match" : "New Game"}</span>
+          <Play className="w-4 h-4" strokeWidth={1.6} />
+          <span>{gameStarted ? "Match" : "New game"}</span>
         </button>
         <button
           onClick={() => setActiveTab("bots")}
@@ -866,8 +891,8 @@ export default function ZeroXRChessPage() {
               : "border-transparent text-[#9e9b95] hover:text-white"
           }`}
         >
-          <Bot className="w-3.5 h-3.5" />
-          <span>Select Bot</span>
+          <Bot className="w-4 h-4" strokeWidth={1.6} />
+          <span>Bots</span>
         </button>
         <button
           onClick={() => setActiveTab("hosting")}
@@ -877,26 +902,29 @@ export default function ZeroXRChessPage() {
               : "border-transparent text-[#9e9b95] hover:text-white"
           }`}
         >
-          <Settings className="w-3.5 h-3.5" />
-          <span>Engine & UI</span>
+          <Settings className="w-4 h-4" strokeWidth={1.6} />
+          <span>Settings</span>
         </button>
       </div>
 
       {activeTab === "play" && (
-        <div className="flex-1 flex flex-col justify-between p-4 gap-3.5 overflow-y-auto">
+        <div className="flex-1 flex flex-col justify-between p-4 gap-4 overflow-y-auto">
           {!gameStarted ? (
-            <div className="flex flex-col gap-3.5">
-              <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 flex items-center gap-3">
+            <div className="flex flex-col gap-4">
+              <div className="bg-[#21201d] border border-white/10 rounded-lg p-3 flex items-center gap-3">
                 <div
-                  className="w-11 h-11 rounded-lg flex items-center justify-center text-2xl shrink-0 border border-white/10"
-                  style={{ background: selectedBot.avatarBg }}
+                  className="w-11 h-11 rounded-md flex items-center justify-center shrink-0 border border-white/10"
+                  style={{ backgroundColor: selectedBot.avatarBg }}
                 >
-                  {selectedBot.emoji}
+                  {renderBotIcon(selectedBot.iconKind, selectedBot.accent)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white truncate">{selectedBot.name}</span>
-                    <span className="text-xs font-bold" style={{ color: selectedBot.accent }}>
+                    <span className="font-semibold text-white truncate">{selectedBot.name}</span>
+                    <span
+                      className="text-xs font-medium tabular-nums"
+                      style={{ color: selectedBot.accent }}
+                    >
                       {selectedBot.rating}
                     </span>
                   </div>
@@ -905,51 +933,51 @@ export default function ZeroXRChessPage() {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
+                <label className="text-xs font-medium text-[#9e9b95] block mb-1.5">
                   Mode
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => setPlayMode("bot")}
-                    className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                    className={`py-2 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
                       playMode === "bot"
                         ? "bg-[#3c3934] border-[#81b64c] text-white"
                         : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
                     }`}
                   >
-                    <Bot className="w-4 h-4" />
-                    <span>vs Engine Bot</span>
+                    <Bot className="w-4 h-4" strokeWidth={1.6} />
+                    <span>Bot match</span>
                   </button>
                   <button
                     onClick={() => setPlayMode("local")}
-                    className={`py-2 px-3 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                    className={`py-2 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
                       playMode === "local"
                         ? "bg-[#3c3934] border-[#81b64c] text-white"
                         : "bg-[#21201d] border-[#383530] text-[#9e9b95] hover:text-white"
                     }`}
                   >
-                    <Users className="w-4 h-4" />
-                    <span>Pass & Play</span>
+                    <Users className="w-4 h-4" strokeWidth={1.6} />
+                    <span>Pass & play</span>
                   </button>
                 </div>
               </div>
 
               {isOneXR ? (
-                <div className="bg-[#1f162b] border border-[#6b21a8] rounded-lg p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[#e9d5ff]">
+                <div className="bg-[#21201d] border border-white/10 rounded-lg p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#f3f2ef]">
                     <span className="flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#c084fc]" />
-                      OneXR Chaos Stage Mode
+                      <Orbit className="w-4 h-4 text-[#e59e35]" strokeWidth={1.6} />
+                      OneXR chaos stages
                     </span>
                     <button
                       onClick={() => setOneXRForcedStage(null)}
-                      className={`px-2 py-0.5 rounded text-[10px] cursor-pointer ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                         oneXRForcedStage === null
-                          ? "bg-[#9333ea] text-white"
-                          : "bg-[#2e1065] text-[#d8b4fe]"
+                          ? "bg-[#b45309] text-white"
+                          : "bg-[#2c2a26] text-[#c2bfba] hover:text-white"
                       }`}
                     >
-                      Auto (1→10)
+                      Auto (1-10)
                     </button>
                   </div>
                   <div className="grid grid-cols-5 gap-1">
@@ -957,64 +985,78 @@ export default function ZeroXRChessPage() {
                       <button
                         key={st.stage}
                         onClick={() => setOneXRForcedStage(oneXRForcedStage === st.stage ? null : st.stage)}
-                        title={`Stage ${st.stage}: ${st.name} — ${st.subtitle}`}
-                        className={`py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                        title={`Stage ${st.stage}: ${st.name}`}
+                        className={`py-1 rounded text-[11px] font-medium tabular-nums border transition-colors cursor-pointer ${
                           oneXRForcedStage === st.stage
-                            ? "bg-[#9333ea] border-[#e879f9] text-white"
-                            : "bg-[#150d20] border-[#4c1d95] text-[#c4b5fd] hover:border-[#a855f7]"
+                            ? "bg-[#b45309] border-[#e59e35] text-white"
+                            : "bg-[#262421] border-[#383530] text-[#c2bfba] hover:border-[#68645d]"
                         }`}
                       >
                         S{st.stage}
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-[#c4b5fd] leading-snug">
+                  <p className="text-[11px] text-[#a1a19a] leading-snug">
                     {oneXRForcedStage
-                      ? `Pinned Stage ${oneXRForcedStage}: ${ONEXR_STAGES[oneXRForcedStage - 1].subtitle}`
-                      : "Auto Escalate: Starts human/random/dumb, then warps dimensions, recovers void pieces, summons >8 Kings & breaks outside the box!"}
+                      ? `Stage ${oneXRForcedStage}: ${ONEXR_STAGES[oneXRForcedStage - 1].subtitle}`
+                      : "Starts human and random, then skips rules, shifts outside the board and summons extra kings."}
                   </p>
                 </div>
               ) : (
                 playMode === "bot" && (
                   <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                      I Play As
+                    <label className="text-xs font-medium text-[#9e9b95] block mb-1.5">
+                      Play as
                     </label>
                     <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: "w", label: "♔ White" },
-                          { id: "random", label: "🎲 Random" },
-                          { id: "b", label: "♚ Black" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          onClick={() => setPlayerColorPref(opt.id)}
-                          className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                            playerColorPref === opt.id
-                              ? "bg-[#3c3934] border-[#81b64c] text-white"
-                              : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                      <button
+                        onClick={() => setPlayerColorPref("w")}
+                        className={`py-2 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          playerColorPref === "w"
+                            ? "bg-[#3c3934] border-[#81b64c] text-white"
+                            : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                        }`}
+                      >
+                        <ChessPiece piece="wk" className="w-4 h-4" />
+                        <span>White</span>
+                      </button>
+                      <button
+                        onClick={() => setPlayerColorPref("random")}
+                        className={`py-2 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          playerColorPref === "random"
+                            ? "bg-[#3c3934] border-[#81b64c] text-white"
+                            : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                        }`}
+                      >
+                        <Shuffle className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        <span>Random</span>
+                      </button>
+                      <button
+                        onClick={() => setPlayerColorPref("b")}
+                        className={`py-2 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          playerColorPref === "b"
+                            ? "bg-[#3c3934] border-[#81b64c] text-white"
+                            : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                        }`}
+                      >
+                        <ChessPiece piece="bk" className="w-4 h-4" />
+                        <span>Black</span>
+                      </button>
                     </div>
                   </div>
                 )
               )}
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                  Time Control
+                <label className="text-xs font-medium text-[#9e9b95] block mb-1.5">
+                  Time control
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {TIME_CONTROLS.map((tc) => (
                     <button
                       key={tc.id}
                       onClick={() => setTimeControl(tc)}
-                      className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                      className={`py-2 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                         timeControl.id === tc.id
                           ? "bg-[#3c3934] border-[#81b64c] text-white"
                           : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
@@ -1028,9 +1070,9 @@ export default function ZeroXRChessPage() {
 
               {playMode === "bot" && !isOneXR && (
                 <div>
-                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
-                    <span>ZeroXR Think Time</span>
-                    <span className="text-[#81b64c]">{movetimeMs} ms</span>
+                  <div className="flex justify-between text-xs font-medium text-[#9e9b95] mb-1">
+                    <span>Think time</span>
+                    <span className="text-[#81b64c] tabular-nums">{movetimeMs} ms</span>
                   </div>
                   <input
                     type="range"
@@ -1046,45 +1088,55 @@ export default function ZeroXRChessPage() {
 
               <button
                 onClick={() => startNewGame()}
-                className={`w-full py-3.5 rounded-lg font-black text-base tracking-wide shadow-lg cursor-pointer transition-all active:translate-y-0.5 text-white border-b-4 ${
+                className={`w-full py-3 rounded-lg font-semibold text-base tracking-normal cursor-pointer transition-colors active:scale-[0.98] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] border border-black/25 ${
                   isOneXR
-                    ? "bg-[#9333ea] hover:bg-[#a855f7] border-[#581c87]"
-                    : "bg-[#81b64c] hover:bg-[#93c85e] border-[#45753c]"
+                    ? "bg-[#b45309] hover:bg-[#d97706]"
+                    : "bg-[#81b64c] hover:bg-[#93c85e]"
                 }`}
               >
-                {isOneXR ? "Unleash OneXR 9999" : "Play"}
+                {isOneXR ? "Start OneXR 9999" : "Play"}
               </button>
             </div>
           ) : (
             <>
               {/* Telemetry / Live Stage Strip */}
               {isOneXR ? (
-                <div className="bg-[#1f162b] border border-[#6b21a8] rounded-md px-3 py-2 space-y-1.5 text-[11px]">
+                <div className="bg-[#21201d] border border-white/10 rounded-md px-3 py-2 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#e9d5ff] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#c084fc]" />
-                      Stage {activeStageMeta.stage}/10 · {activeStageMeta.name}
+                    <span className="font-medium text-[#f3f2ef] flex items-center gap-1.5">
+                      <Orbit className="w-3.5 h-3.5 text-[#e59e35]" strokeWidth={1.6} />
+                      <span>
+                        Stage {activeStageMeta.stage}/10 · {activeStageMeta.name}
+                      </span>
                     </span>
-                    <span className="font-mono text-[#f0abfc]">
-                      👑×{oneXRKingCount} {displayedChaosSnap.outer.length > 0 ? `· 🌌${displayedChaosSnap.outer.length}` : ""}
+                    <span className="font-mono text-[#e59e35] tabular-nums flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>{oneXRKingCount}</span>
+                      {displayedChaosSnap.outer.length > 0 && (
+                        <span className="text-[#b3b0aa]">+{displayedChaosSnap.outer.length} out</span>
+                      )}
                     </span>
                   </div>
                   <div className="grid grid-cols-6 gap-1">
                     <button
                       onClick={() => setOneXRForcedStage(null)}
-                      className={`py-0.5 rounded text-[10px] font-bold cursor-pointer col-span-2 ${
-                        oneXRForcedStage === null ? "bg-[#9333ea] text-white" : "bg-[#2e1065] text-[#c4b5fd]"
+                      className={`py-0.5 rounded text-[11px] font-medium cursor-pointer transition-colors ${
+                        oneXRForcedStage === null
+                          ? "bg-[#b45309] text-white"
+                          : "bg-[#2c2a26] text-[#c2bfba] hover:text-white"
                       }`}
                     >
-                      Auto (1→10)
+                      Auto
                     </button>
                     {ONEXR_STAGES.map((st) => (
                       <button
                         key={st.stage}
                         onClick={() => setOneXRForcedStage(oneXRForcedStage === st.stage ? null : st.stage)}
                         title={`Stage ${st.stage}: ${st.name}`}
-                        className={`py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                          oneXRForcedStage === st.stage ? "bg-[#db2777] text-white" : "bg-[#150d20] text-[#c4b5fd]"
+                        className={`py-0.5 rounded text-[11px] font-medium tabular-nums cursor-pointer transition-colors ${
+                          oneXRForcedStage === st.stage
+                            ? "bg-[#d97706] text-white"
+                            : "bg-[#262421] text-[#b3b0aa] hover:text-white"
                         }`}
                       >
                         S{st.stage}
@@ -1093,29 +1145,29 @@ export default function ZeroXRChessPage() {
                   </div>
                 </div>
               ) : (
-                <div className="bg-[#21201d] border border-[#383530] rounded-md px-3 py-2 flex items-center justify-between text-[11px]">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#c2bfba]">
-                    <Cpu className="w-3.5 h-3.5 text-[#81b64c]" />
+                <div className="bg-[#21201d] border border-white/10 rounded-md px-3 py-2 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 font-medium text-[#c2bfba]">
+                    <Cpu className="w-3.5 h-3.5 text-[#81b64c]" strokeWidth={1.6} />
                     <span>
                       {lastEngineInfo
                         ? `${lastEngineInfo.backend === "hf-docker" ? "Cloud" : "WASM"} · d=${lastEngineInfo.depth}`
                         : activeCloudBadge
-                        ? "Cloud Ready"
+                        ? "Cloud ready"
                         : wasmStatus.status === "ready"
-                        ? "WASM NNUE Ready"
-                        : "Warming up NNUE…"}
+                        ? "WASM NNUE ready"
+                        : "Loading NNUE"}
                     </span>
                   </div>
-                  <span className="font-mono text-[#9e9b95]">
-                    {lastEngineInfo?.nps ? `${Math.round(lastEngineInfo.nps / 1000)}k NPS` : `${movetimeMs}ms`}
+                  <span className="font-mono text-[#9e9b95] tabular-nums">
+                    {lastEngineInfo?.nps ? `${Math.round(lastEngineInfo.nps / 1000)}k nps` : `${movetimeMs} ms`}
                   </span>
                 </div>
               )}
 
-              <div className="flex-1 min-h-[180px] bg-[#21201d] border border-[#383530] rounded-md overflow-y-auto p-1.5 text-sm font-semibold">
+              <div className="flex-1 min-h-[180px] bg-[#21201d] border border-white/10 rounded-md overflow-y-auto p-1.5 text-sm font-medium">
                 {movePairs.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-xs text-[#7c7972] py-12">
-                    Make the first move on the board!
+                    Your move
                   </div>
                 ) : (
                   <div className="space-y-0.5">
@@ -1124,13 +1176,13 @@ export default function ZeroXRChessPage() {
                         key={row.num}
                         className="grid grid-cols-[36px_1fr_1fr] items-center rounded px-1 py-0.5 odd:bg-[#262421]"
                       >
-                        <span className="text-xs text-[#7c7972] font-mono">{row.num}.</span>
+                        <span className="text-xs text-[#7c7972] font-mono tabular-nums">{row.num}.</span>
                         <button
                           onClick={() => {
                             setViewPly(row.wIdx);
                             setMobileSheetOpen(false);
                           }}
-                          className={`text-left px-2 py-1 rounded cursor-pointer truncate ${
+                          className={`text-left px-2 py-1 rounded cursor-pointer truncate transition-colors ${
                             viewPly === row.wIdx
                               ? "bg-[#4a4742] text-white"
                               : "text-[#e6e4df] hover:bg-[#34312d]"
@@ -1144,11 +1196,11 @@ export default function ZeroXRChessPage() {
                               setViewPly(row.bIdx);
                               setMobileSheetOpen(false);
                             }}
-                            className={`text-left px-2 py-1 rounded cursor-pointer truncate ${
+                            className={`text-left px-2 py-1 rounded cursor-pointer truncate transition-colors ${
                               viewPly === row.bIdx
                                 ? "bg-[#4a4742] text-white"
                                 : isOneXR
-                                ? "text-[#d8b4fe] hover:bg-[#34312d]"
+                                ? "text-[#e59e35] hover:bg-[#34312d]"
                                 : "text-[#e6e4df] hover:bg-[#34312d]"
                             }`}
                           >
@@ -1168,44 +1220,48 @@ export default function ZeroXRChessPage() {
                 <button
                   onClick={() => setViewPly(0)}
                   disabled={viewPly === 0}
-                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                  aria-label="First move"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <ChevronFirst className="w-4 h-4" />
+                  <ChevronFirst className="w-4 h-4" strokeWidth={1.6} />
                 </button>
                 <button
                   onClick={() => setViewPly((v) => Math.max(0, v - 1))}
                   disabled={viewPly === 0}
-                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                  aria-label="Previous move"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.6} />
                 </button>
                 <button
                   onClick={() => setViewPly((v) => Math.min(sanMoves.length, v + 1))}
                   disabled={viewPly === sanMoves.length}
-                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                  aria-label="Next move"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.6} />
                 </button>
                 <button
                   onClick={() => setViewPly(sanMoves.length)}
                   disabled={viewPly === sanMoves.length}
-                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                  aria-label="Latest move"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-35 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <ChevronLast className="w-4 h-4" />
+                  <ChevronLast className="w-4 h-4" strokeWidth={1.6} />
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+              <div className="grid grid-cols-4 gap-1.5 text-xs font-medium">
                 <button
                   onClick={() => {
                     setMobileSheetOpen(false);
                     handleHint();
                   }}
                   disabled={hintLoading || Boolean(gameOver)}
-                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <Lightbulb className="w-4 h-4 text-[#f5c242]" />
-                  <span>{hintLoading ? "..." : "Hint"}</span>
+                  <Lightbulb className="w-4 h-4 text-[#f5c242]" strokeWidth={1.6} />
+                  <span>{hintLoading ? "Wait" : "Hint"}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1213,37 +1269,37 @@ export default function ZeroXRChessPage() {
                     handleTakeback();
                   }}
                   disabled={sanMoves.length === 0}
-                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <Undo2 className="w-4 h-4 text-[#dcdad5]" />
+                  <Undo2 className="w-4 h-4 text-[#dcdad5]" strokeWidth={1.6} />
                   <span>Takeback</span>
                 </button>
                 <button
                   onClick={() => setFlipped((f) => !f)}
-                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#4a4742] flex flex-col items-center gap-1 cursor-pointer"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#4a4742] flex flex-col items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <RotateCcw className="w-4 h-4 text-[#dcdad5]" />
+                  <RotateCcw className="w-4 h-4 text-[#dcdad5]" strokeWidth={1.6} />
                   <span>Flip</span>
                 </button>
                 <button
                   onClick={handleResign}
                   disabled={Boolean(gameOver)}
-                  className="py-2.5 rounded bg-[#3c3934] hover:bg-[#7f2d27] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer"
+                  className="py-2 rounded bg-[#3c3934] hover:bg-[#7f2d27] disabled:opacity-40 flex flex-col items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <Flag className="w-4 h-4 text-[#eb6150]" />
+                  <Flag className="w-4 h-4 text-[#eb6150]" strokeWidth={1.6} />
                   <span>Resign</span>
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 pt-1 border-t border-[#383530]">
+              <div className="flex items-center gap-2 pt-2 border-t border-[#383530]">
                 <button
                   onClick={() => copyText("pgn", buildPgn())}
-                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-white/10 text-xs font-medium text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {copiedFlag === "pgn" ? (
-                    <Check className="w-3.5 h-3.5 text-[#81b64c]" />
+                    <Check className="w-3.5 h-3.5 text-[#81b64c]" strokeWidth={1.6} />
                   ) : (
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
                   )}
                   <span>{copiedFlag === "pgn" ? "Copied PGN" : "Copy PGN"}</span>
                 </button>
@@ -1251,18 +1307,18 @@ export default function ZeroXRChessPage() {
                   onClick={() =>
                     copyText("fen", isOneXR ? `${displayedPlacement} ${displayedChaosSnap.turn} - - 0 1` : displayedFen)
                   }
-                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-white/10 text-xs font-medium text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {copiedFlag === "fen" ? (
-                    <Check className="w-3.5 h-3.5 text-[#81b64c]" />
+                    <Check className="w-3.5 h-3.5 text-[#81b64c]" strokeWidth={1.6} />
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
                   )}
                   <span>{copiedFlag === "fen" ? "Copied FEN" : "Copy FEN"}</span>
                 </button>
                 <button
                   onClick={() => setGameStarted(false)}
-                  className="py-2 px-3 rounded bg-[#81b64c] hover:bg-[#93c85e] text-xs font-black text-white cursor-pointer"
+                  className="py-2 px-3 rounded bg-[#81b64c] hover:bg-[#93c85e] text-xs font-semibold text-white cursor-pointer transition-colors"
                 >
                   New
                 </button>
@@ -1273,9 +1329,9 @@ export default function ZeroXRChessPage() {
       )}
 
       {activeTab === "bots" && (
-        <div className="flex-1 p-4 space-y-2.5 overflow-y-auto">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
-            Choose Your Opponent
+        <div className="flex-1 p-4 space-y-2 overflow-y-auto">
+          <div className="text-xs font-medium text-[#9e9b95] mb-1">
+            Opponents
           </div>
           {BOTS.map((bot) => {
             const active = bot.id === selectedBot.id;
@@ -1286,31 +1342,32 @@ export default function ZeroXRChessPage() {
                   setPlayMode("bot");
                   startNewGame(bot);
                 }}
-                className={`w-full text-left p-3 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
+                className={`w-full text-left p-3 rounded-lg border transition-colors flex items-center gap-3 cursor-pointer ${
                   active
                     ? "bg-[#34312c] border-[#81b64c]"
-                    : bot.id === "onexr"
-                    ? "bg-[#1f162b] border-[#7e22ce] hover:border-[#c084fc]"
                     : "bg-[#21201d] border-[#383530] hover:border-[#68645d]"
                 }`}
               >
                 <div
-                  className="w-11 h-11 rounded-lg flex items-center justify-center text-xl shrink-0 border border-white/10"
-                  style={{ background: bot.avatarBg }}
+                  className="w-10 h-10 rounded-md flex items-center justify-center shrink-0 border border-white/10"
+                  style={{ backgroundColor: bot.avatarBg }}
                 >
-                  {bot.emoji}
+                  {renderBotIcon(bot.iconKind, bot.accent)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-white">{bot.name}</span>
-                    <span className="text-xs font-bold" style={{ color: bot.accent }}>
+                    <span className="font-semibold text-sm text-white">{bot.name}</span>
+                    <span
+                      className="text-xs font-medium tabular-nums"
+                      style={{ color: bot.accent }}
+                    >
                       {bot.rating}
                     </span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#383530] text-[#c2bfba]">
+                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#c2bfba]">
                       {bot.badge}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#9e9b95] mt-0.5 line-clamp-2">{bot.tagline}</p>
+                  <p className="text-xs text-[#9e9b95] mt-0.5 line-clamp-2">{bot.tagline}</p>
                 </div>
               </button>
             );
@@ -1321,16 +1378,16 @@ export default function ZeroXRChessPage() {
       {activeTab === "hosting" && (
         <div className="flex-1 p-4 space-y-4 overflow-y-auto text-xs">
           <div>
-            <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#9e9b95] mb-2">
-              <Palette className="w-3.5 h-3.5" />
-              <span>Board Theme</span>
+            <div className="flex items-center gap-1.5 font-medium text-[#9e9b95] mb-2">
+              <Palette className="w-4 h-4" strokeWidth={1.6} />
+              <span>Board theme</span>
             </div>
             <div className="grid grid-cols-4 gap-2">
               {BOARD_THEMES.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setThemeId(t.id)}
-                  className={`p-1.5 rounded-md border flex flex-col items-center gap-1 cursor-pointer ${
+                  className={`p-1.5 rounded-md border flex flex-col items-center gap-1 transition-colors cursor-pointer ${
                     themeId === t.id ? "border-[#81b64c] bg-[#34312c]" : "border-[#383530] bg-[#21201d]"
                   }`}
                 >
@@ -1340,7 +1397,7 @@ export default function ZeroXRChessPage() {
                     <div style={{ backgroundColor: t.dark }} />
                     <div style={{ backgroundColor: t.light }} />
                   </div>
-                  <span className="text-[10px] font-bold">{t.name}</span>
+                  <span className="text-[11px] font-medium">{t.name}</span>
                 </button>
               ))}
             </div>
@@ -1349,35 +1406,35 @@ export default function ZeroXRChessPage() {
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => setShowEvalBar((v) => !v)}
-              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
+              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-medium flex items-center justify-between cursor-pointer transition-colors"
             >
-              <span>Eval Bar</span>
+              <span>Eval bar</span>
               <span className={showEvalBar ? "text-[#81b64c]" : "text-[#7c7972]"}>
-                {showEvalBar ? "ON" : "OFF"}
+                {showEvalBar ? "On" : "Off"}
               </span>
             </button>
             <button
               onClick={() => setSoundEnabled((v) => !v)}
-              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-bold flex items-center justify-between cursor-pointer"
+              className="py-2 px-3 rounded bg-[#21201d] border border-[#383530] font-medium flex items-center justify-between cursor-pointer transition-colors"
             >
-              <span>Sound FX</span>
+              <span>Sound</span>
               <span className={soundEnabled ? "text-[#81b64c]" : "text-[#7c7972]"}>
-                {soundEnabled ? "ON" : "OFF"}
+                {soundEnabled ? "On" : "Off"}
               </span>
             </button>
           </div>
 
-          <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2.5">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-[#81b64c]" />
-              <span>Engine Backend</span>
+          <div className="bg-[#21201d] border border-white/10 rounded-lg p-3 space-y-2.5">
+            <div className="font-semibold text-white flex items-center gap-1.5">
+              <Cpu className="w-4 h-4 text-[#81b64c]" strokeWidth={1.6} />
+              <span>Engine backend</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
                   { id: "auto", label: "Auto" },
-                  { id: "wasm", label: "WASM Only" },
-                  { id: "cloud", label: "Cloud Only" },
+                  { id: "wasm", label: "WASM" },
+                  { id: "cloud", label: "Cloud" },
                 ] as const
               ).map((m) => (
                 <button
@@ -1386,7 +1443,7 @@ export default function ZeroXRChessPage() {
                     setBackendMode(m.id);
                     window.localStorage.setItem("zeroxr_backend_mode", m.id);
                   }}
-                  className={`py-1.5 rounded font-bold border cursor-pointer ${
+                  className={`py-1.5 rounded font-medium border transition-colors cursor-pointer ${
                     backendMode === m.id
                       ? "bg-[#3c3934] border-[#81b64c] text-white"
                       : "bg-[#262421] border-[#383530] text-[#9e9b95]"
@@ -1398,29 +1455,30 @@ export default function ZeroXRChessPage() {
             </div>
             <div className="space-y-1 text-[11px] text-[#c2bfba]">
               <div className="flex justify-between">
-                <span>In-Browser WASM:</span>
-                <span className={wasmStatus.status === "ready" ? "text-[#81b64c] font-bold" : "text-[#e59e35]"}>
-                  {wasmStatus.status === "ready" ? "Ready (NNUE 12MB)" : wasmStatus.status}
+                <span>Browser WASM</span>
+                <span className={wasmStatus.status === "ready" ? "text-[#81b64c] font-medium" : "text-[#e59e35]"}>
+                  {wasmStatus.status === "ready" ? "Ready (12 MB)" : wasmStatus.status}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>External Cloud C++:</span>
-                <span className={cloudStatus.ok ? "text-[#81b64c] font-bold" : "text-[#9e9b95]"}>
-                  {cloudStatus.ok ? `Online (${cloudStatus.threads || 2} threads)` : "Using WASM"}
+                <span>Cloud C++</span>
+                <span className={cloudStatus.ok ? "text-[#81b64c] font-medium" : "text-[#9e9b95]"}>
+                  {cloudStatus.ok ? `Online (${cloudStatus.threads || 2} threads)` : "Local WASM"}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="bg-[#21201d] border border-[#383530] rounded-lg p-3 space-y-2">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <Cloud className="w-4 h-4 text-[#5b9bd5]" />
-              <span>Optional External Server URL</span>
-            </div>
+          <div className="bg-[#21201d] border border-white/10 rounded-lg p-3 space-y-2">
+            <label htmlFor="cloud-url-input" className="font-semibold text-white flex items-center gap-1.5">
+              <Cloud className="w-4 h-4 text-[#5b9bd5]" strokeWidth={1.6} />
+              <span>Cloud engine HTTPS URL</span>
+            </label>
             <div className="flex gap-1.5">
               <input
+                id="cloud-url-input"
                 type="url"
-                placeholder="https://your-zeroxr-api.onrender.com"
+                placeholder="https://zeroxr-engine.example.com"
                 value={customCloudUrl}
                 onChange={(e) => setCustomCloudUrl(e.target.value)}
                 className="flex-1 bg-[#191815] border border-[#3c3934] rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#81b64c]"
@@ -1430,9 +1488,9 @@ export default function ZeroXRChessPage() {
                   window.localStorage.setItem("zeroxr_cloud_url", customCloudUrl.trim());
                   checkCloudHealth(customCloudUrl);
                 }}
-                className="px-3 py-1.5 rounded bg-[#3c3934] hover:bg-[#4a4742] font-bold text-white flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded bg-[#3c3934] hover:bg-[#4a4742] font-medium text-white flex items-center gap-1 cursor-pointer transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.6} />
                 <span>Test</span>
               </button>
             </div>
@@ -1451,13 +1509,13 @@ export default function ZeroXRChessPage() {
       <aside className="bg-[#262421] border-b lg:border-b-0 lg:border-r border-[#3c3934] lg:w-[152px] shrink-0 flex lg:flex-col justify-between px-2.5 sm:px-3 py-2 lg:py-4">
         <div className="flex lg:flex-col items-center lg:items-stretch justify-between lg:justify-start gap-1.5 w-full">
           <div className="flex items-center gap-2 px-1 py-0.5 lg:mb-4">
-            <div className="w-7 h-7 rounded bg-[#81b64c] border-b-2 border-[#45753c] flex items-center justify-center text-white font-black text-base shadow">
-              ♞
+            <div className="w-7 h-7 rounded bg-[#3c3934] border border-white/10 flex items-center justify-center p-1">
+              <ChessPiece piece="wn" className="w-full h-full" />
             </div>
             <div className="leading-tight">
-              <div className="font-black tracking-tight text-white text-sm sm:text-base">ZeroXR</div>
-              <div className="text-[10px] font-semibold text-[#81b64c] uppercase tracking-wider hidden lg:block">
-                & OneXR 9999
+              <div className="font-semibold tracking-tight text-white text-sm sm:text-base">ZeroXR</div>
+              <div className="text-[11px] font-medium text-[#81b64c] hidden lg:block">
+                Arena
               </div>
             </div>
           </div>
@@ -1465,46 +1523,50 @@ export default function ZeroXRChessPage() {
           <div className="flex lg:flex-col items-center lg:items-stretch gap-1">
             <button
               onClick={() => openMobileTab("play")}
-              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-md text-xs lg:text-sm font-medium transition-colors cursor-pointer ${
                 activeTab === "play"
                   ? "bg-[#3c3934] text-white"
                   : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
               }`}
             >
-              <Swords className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#81b64c]" />
+              <Swords className="w-4 h-4 text-[#81b64c]" strokeWidth={1.6} />
               <span>Play</span>
             </button>
 
             <button
               onClick={() => openMobileTab("bots")}
-              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-md text-xs lg:text-sm font-medium transition-colors cursor-pointer ${
                 activeTab === "bots"
                   ? "bg-[#3c3934] text-white"
                   : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
               }`}
             >
-              <Bot className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#e59e35]" />
+              <Bot className="w-4 h-4 text-[#e59e35]" strokeWidth={1.6} />
               <span>Bots</span>
             </button>
 
             <button
               onClick={() => openMobileTab("hosting")}
-              className={`flex items-center gap-1.5 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2.5 rounded-md text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 lg:gap-2.5 px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-md text-xs lg:text-sm font-medium transition-colors cursor-pointer ${
                 activeTab === "hosting"
                   ? "bg-[#3c3934] text-white"
                   : "text-[#c2bfba] hover:bg-[#312f2b] hover:text-white"
               }`}
             >
-              <Cloud className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#5b9bd5]" />
-              <span>Engine</span>
+              <Settings className="w-4 h-4 text-[#5b9bd5]" strokeWidth={1.6} />
+              <span>Settings</span>
             </button>
 
             <button
               onClick={() => setSoundEnabled((s) => !s)}
-              className="lg:hidden p-1.5 rounded-md text-[#c2bfba] hover:bg-[#312f2b] cursor-pointer"
-              title="Toggle sound"
+              className="lg:hidden p-1.5 rounded-md text-[#c2bfba] hover:bg-[#312f2b] cursor-pointer transition-colors"
+              aria-label="Toggle sound"
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4" strokeWidth={1.6} />
+              ) : (
+                <VolumeX className="w-4 h-4" strokeWidth={1.6} />
+              )}
             </button>
           </div>
         </div>
@@ -1512,27 +1574,31 @@ export default function ZeroXRChessPage() {
         <div className="hidden lg:flex flex-col gap-2 pt-4 border-t border-[#3c3934]">
           <button
             onClick={() => setSoundEnabled((s) => !s)}
-            className="flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold text-[#c2bfba] hover:bg-[#312f2b] cursor-pointer"
+            className="flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium text-[#c2bfba] hover:bg-[#312f2b] cursor-pointer transition-colors"
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            <span>{soundEnabled ? "Sound On" : "Muted"}</span>
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4" strokeWidth={1.6} />
+            ) : (
+              <VolumeX className="w-4 h-4" strokeWidth={1.6} />
+            )}
+            <span>{soundEnabled ? "Sound on" : "Muted"}</span>
           </button>
 
-          <div className="px-3 py-2 rounded bg-[#21201d] border border-[#383530] text-[11px] space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-[#dcdad5]">
+          <div className="px-3 py-2 rounded bg-[#21201d] border border-white/10 text-[11px] space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-[#dcdad5]">
               <span
                 className={`w-2 h-2 rounded-full ${
                   wasmStatus.status === "ready" || cloudStatus.ok
                     ? "bg-[#81b64c]"
                     : wasmStatus.status === "error"
                     ? "bg-[#eb6150]"
-                    : "bg-[#e59e35] animate-pulse"
+                    : "bg-[#e59e35]"
                 }`}
               />
-              <span>{activeCloudBadge ? "Cloud Server" : "Browser WASM"}</span>
+              <span>{activeCloudBadge ? "Cloud server" : "Browser WASM"}</span>
             </div>
             <div className="text-[#9e9b95] truncate">
-              {wasmStatus.status === "ready" ? "NNUE 12MB Ready" : wasmStatus.message}
+              {wasmStatus.status === "ready" ? "NNUE ready" : wasmStatus.message}
             </div>
           </div>
         </div>
@@ -1541,19 +1607,19 @@ export default function ZeroXRChessPage() {
       {/* Chess.com Mobile Horizontal Move Ticker Bar */}
       {gameStarted && (
         <div className="lg:hidden shrink-0 h-9 bg-[#21201d] border-b border-[#383530] flex items-center justify-between px-2 gap-2">
-          <div className="flex-1 flex items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar text-xs font-semibold">
+          <div className="flex-1 flex items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar text-xs font-medium">
             {sanMoves.length === 0 ? (
               <span className="text-[#7c7972] text-[11px] px-1">
                 {isOneXR
-                  ? "Stage 1/10 active — make your move!"
+                  ? "Stage 1 active, your move"
                   : wasmStatus.status === "ready"
-                  ? "Your move — ZeroXR 2.0 ready"
+                  ? "Your move"
                   : wasmStatus.message}
               </span>
             ) : (
               movePairs.map((row) => (
                 <React.Fragment key={row.num}>
-                  <span className="text-[#7c7972] font-mono text-[11px] ml-1">{row.num}.</span>
+                  <span className="text-[#7c7972] font-mono text-[11px] tabular-nums ml-1">{row.num}.</span>
                   <button
                     onClick={() => setViewPly(row.wIdx)}
                     className={`px-1.5 py-0.5 rounded cursor-pointer ${
@@ -1569,7 +1635,7 @@ export default function ZeroXRChessPage() {
                         viewPly === row.bIdx
                           ? "bg-[#4a4742] text-white"
                           : isOneXR
-                          ? "text-[#d8b4fe]"
+                          ? "text-[#e59e35]"
                           : "text-[#e6e4df]"
                       }`}
                     >
@@ -1582,12 +1648,13 @@ export default function ZeroXRChessPage() {
             <span ref={mobileTickerEndRef} />
           </div>
           {isOneXR ? (
-            <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#3b0764] text-[#f3e8ff] border border-[#9333ea]">
-              S{activeStageMeta.stage} {oneXRKingCount > 1 ? `👑×${oneXRKingCount}` : ""}
+            <span className="shrink-0 text-[11px] font-mono font-medium tabular-nums px-1.5 py-0.5 rounded bg-[#262421] text-[#e59e35] border border-white/10 flex items-center gap-1">
+              <span>S{activeStageMeta.stage}</span>
+              {oneXRKingCount > 1 && <span>{oneXRKingCount}K</span>}
             </span>
           ) : (
             lastEngineInfo && (
-              <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#81b64c] border border-[#3c3934]">
+              <span className="shrink-0 text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#81b64c] border border-white/10 tabular-nums">
                 d={lastEngineInfo.depth}
               </span>
             )
@@ -1598,15 +1665,15 @@ export default function ZeroXRChessPage() {
       <main
         className={`flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-center ${
           gameStarted
-            ? "justify-between lg:justify-center py-1.5 sm:py-3 lg:p-6 min-h-0"
+            ? "justify-between lg:justify-center py-2 sm:py-3 lg:p-6 min-h-0"
             : "p-2 sm:p-4 lg:p-6 gap-4"
         } lg:gap-6 max-w-[1260px] w-full mx-auto`}
       >
         <div
           className={`flex flex-col items-center justify-center ${
             gameStarted
-              ? "px-2 sm:px-4 lg:px-0 w-full lg:max-w-[620px] flex-1 min-h-0 gap-1 sm:gap-1.5"
-              : "w-full max-w-[600px] lg:max-w-[620px] gap-1.5"
+              ? "px-2 sm:px-4 lg:px-0 w-full lg:max-w-[620px] flex-1 min-h-0 gap-1 sm:gap-2"
+              : "w-full max-w-[600px] lg:max-w-[620px] gap-2"
           }`}
         >
           <div
@@ -1628,9 +1695,15 @@ export default function ZeroXRChessPage() {
                   : "You"
               }
               rating={topIsBot ? selectedBot.rating : undefined}
-              badge={topIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
+              badge={topIsBot ? selectedBot.badge : undefined}
               isBot={topIsBot}
-              avatarEmoji={topIsBot ? selectedBot.emoji : "👤"}
+              avatarIcon={
+                topIsBot ? (
+                  renderBotIcon(selectedBot.iconKind, selectedBot.accent)
+                ) : (
+                  <User className="w-4 h-4 text-[#b3b0aa]" strokeWidth={1.6} />
+                )
+              }
               avatarBg={topIsBot ? selectedBot.avatarBg : undefined}
               thinking={topIsBot && botThinking}
               banter={topIsBot && gameStarted ? banter : undefined}
@@ -1641,7 +1714,7 @@ export default function ZeroXRChessPage() {
               isWhiteSide={topIsWhite}
             />
 
-            <div className="relative w-full flex items-stretch gap-1.5 sm:gap-2">
+            <div className="relative w-full flex items-stretch gap-2">
               {showEvalBar && (
                 <div className="py-0.5">
                   <EvalBar whiteCp={whiteCp} whiteMate={whiteMate} flipped={flipped} />
@@ -1666,25 +1739,29 @@ export default function ZeroXRChessPage() {
                 />
 
                 {gameOver && (
-                  <div className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
-                    <div className="bg-[#262421] border border-[#494640] rounded-xl shadow-2xl w-full max-w-[300px] overflow-hidden animate-fadeIn">
-                      <div className="bg-[#21201d] px-5 py-4 text-center border-b border-[#383530]">
-                        <div className="text-2xl mb-1">{gameOver.winner === "draw" ? "🤝" : "🏆"}</div>
-                        <h3 className="text-xl font-black text-white">{gameOver.title}</h3>
-                        <p className="text-xs font-semibold text-[#9e9b95] mt-0.5">{gameOver.subtitle}</p>
+                  <div className="absolute inset-0 z-40 bg-black/55 flex items-center justify-center p-4">
+                    <div className="bg-[#262421] border border-white/15 rounded-xl shadow-xl w-full max-w-[300px] overflow-hidden animate-fadeIn">
+                      <div className="bg-[#21201d] px-5 py-4 text-center border-b border-[#383530] flex flex-col items-center">
+                        {gameOver.winner === "draw" ? (
+                          <Handshake className="w-6 h-6 text-[#c2bfba] mb-1.5" strokeWidth={1.6} />
+                        ) : (
+                          <Trophy className="w-6 h-6 text-[#e59e35] mb-1.5" strokeWidth={1.6} />
+                        )}
+                        <h3 className="text-lg font-semibold text-white">{gameOver.title}</h3>
+                        <p className="text-xs text-[#9e9b95] mt-0.5">{gameOver.subtitle}</p>
                       </div>
-                      <div className="p-4 flex flex-col gap-2.5">
+                      <div className="p-4 flex flex-col gap-2">
                         <button
                           onClick={() => startNewGame()}
-                          className="w-full py-2.5 rounded-md bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] font-bold text-white text-sm cursor-pointer transition-colors"
+                          className="w-full py-2.5 rounded-md bg-[#81b64c] hover:bg-[#93c85e] font-semibold text-white text-sm cursor-pointer transition-colors"
                         >
                           Rematch
                         </button>
                         <button
                           onClick={() => setGameOver(null)}
-                          className="w-full py-2 rounded-md bg-[#3c3934] hover:bg-[#4b4843] font-semibold text-[#dcdad5] text-xs cursor-pointer transition-colors"
+                          className="w-full py-2 rounded-md bg-[#3c3934] hover:bg-[#4b4843] font-medium text-[#dcdad5] text-xs cursor-pointer transition-colors"
                         >
-                          Inspect Final Board
+                          Inspect board
                         </button>
                       </div>
                     </div>
@@ -1704,9 +1781,15 @@ export default function ZeroXRChessPage() {
                   : "You"
               }
               rating={bottomIsBot ? selectedBot.rating : undefined}
-              badge={bottomIsBot ? selectedBot.badge : playMode === "bot" ? "Challenger" : undefined}
+              badge={bottomIsBot ? selectedBot.badge : undefined}
               isBot={bottomIsBot}
-              avatarEmoji={bottomIsBot ? selectedBot.emoji : "👤"}
+              avatarIcon={
+                bottomIsBot ? (
+                  renderBotIcon(selectedBot.iconKind, selectedBot.accent)
+                ) : (
+                  <User className="w-4 h-4 text-[#b3b0aa]" strokeWidth={1.6} />
+                )
+              }
               avatarBg={bottomIsBot ? selectedBot.avatarBg : undefined}
               thinking={bottomIsBot && botThinking}
               banter={bottomIsBot && gameStarted ? banter : undefined}
@@ -1729,7 +1812,7 @@ export default function ZeroXRChessPage() {
       </main>
 
       {gameStarted && (
-        <nav className="lg:hidden shrink-0 h-14 bg-[#262421] border-t border-[#3c3934] grid grid-cols-5 items-center text-[10px] font-bold text-[#c2bfba] px-1">
+        <nav className="lg:hidden shrink-0 h-14 bg-[#262421] border-t border-[#3c3934] grid grid-cols-5 items-center text-[11px] font-medium text-[#c2bfba] px-1">
           <button
             onClick={() => {
               setActiveTab("play");
@@ -1737,7 +1820,7 @@ export default function ZeroXRChessPage() {
             }}
             className="flex flex-col items-center justify-center gap-0.5 py-1 hover:text-white cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4 text-[#81b64c]" />
+            <SlidersHorizontal className="w-4 h-4 text-[#81b64c]" strokeWidth={1.6} />
             <span>Options</span>
           </button>
 
@@ -1746,7 +1829,7 @@ export default function ZeroXRChessPage() {
             disabled={viewPly === 0}
             className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.6} />
             <span>Back</span>
           </button>
 
@@ -1755,8 +1838,8 @@ export default function ZeroXRChessPage() {
             disabled={hintLoading || Boolean(gameOver)}
             className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
           >
-            <Lightbulb className="w-4 h-4 text-[#f5c242]" />
-            <span>{hintLoading ? "..." : "Hint"}</span>
+            <Lightbulb className="w-4 h-4 text-[#f5c242]" strokeWidth={1.6} />
+            <span>{hintLoading ? "Wait" : "Hint"}</span>
           </button>
 
           <button
@@ -1764,7 +1847,7 @@ export default function ZeroXRChessPage() {
             disabled={sanMoves.length === 0}
             className="flex flex-col items-center justify-center gap-0.5 py-1 disabled:opacity-35 hover:text-white cursor-pointer"
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="w-4 h-4" strokeWidth={1.6} />
             <span>Undo</span>
           </button>
 
@@ -1775,7 +1858,7 @@ export default function ZeroXRChessPage() {
             }}
             className="flex flex-col items-center justify-center gap-0.5 py-1 hover:text-white cursor-pointer"
           >
-            <List className="w-4 h-4" />
+            <List className="w-4 h-4" strokeWidth={1.6} />
             <span>Moves</span>
           </button>
         </nav>
@@ -1785,14 +1868,15 @@ export default function ZeroXRChessPage() {
         <div className="lg:hidden fixed inset-0 z-50 bg-black/60 flex items-end">
           <div className="w-full max-h-[82dvh] bg-[#262421] border-t border-[#4a4742] rounded-t-2xl flex flex-col overflow-hidden animate-fadeIn">
             <div className="flex items-center justify-between px-4 py-2.5 bg-[#21201d] border-b border-[#383530]">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#9e9b95]">
-                ZeroXR Game Menu
+              <span className="text-xs font-semibold text-[#b3b0aa]">
+                Game menu
               </span>
               <button
                 onClick={() => setMobileSheetOpen(false)}
+                aria-label="Close menu"
                 className="p-1 rounded hover:bg-[#3c3934] text-[#c2bfba] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.6} />
               </button>
             </div>
             {panelContent}

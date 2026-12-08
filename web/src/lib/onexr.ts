@@ -24,16 +24,16 @@ export interface OneXRStageMeta {
 }
 
 export const ONEXR_STAGES: OneXRStageMeta[] = [
-  { stage: 1, name: "Human Mimic", subtitle: "Plays normal human-style chess" },
-  { stage: 2, name: "Chaos Drift", subtitle: "Plays unexpected random moves" },
-  { stage: 3, name: "Brainfog", subtitle: "Dumb moves in opening/middlegame (sharp in endgame)" },
-  { stage: 4, name: "Transcend", subtitle: "Banishes pieces into random dimensions" },
-  { stage: 5, name: "Unrestricted", subtitle: "Moves pieces ignoring chess rules + dimension shift" },
-  { stage: 6, name: "Piece Recovery", subtitle: "Recovers lost pieces back from dimensions/void" },
-  { stage: 7, name: "Genesis Summon", subtitle: "Summons brand-new pieces out of thin air" },
-  { stage: 8, name: "Omnipotence King", subtitle: "King gains omnidirectional flight (rare low-piece trigger)" },
-  { stage: 9, name: "King Eater", subtitle: "Very rare early-game override: eats your King outright" },
-  { stage: 10, name: "Absolute Reality Break", subtitle: "Cheats everything, summons >8 Kings, moves your pieces & exits the board box" },
+  { stage: 1, name: "Human mimic", subtitle: "Plays normal human chess" },
+  { stage: 2, name: "Chaos drift", subtitle: "Plays unexpected random moves" },
+  { stage: 3, name: "Brainfog", subtitle: "Dumb moves in opening and middlegame, sharp in endgame" },
+  { stage: 4, name: "Transcend", subtitle: "Banishes pieces into random dimensions outside the box" },
+  { stage: 5, name: "Unrestricted", subtitle: "Moves pieces ignoring chess rules with dimension shift" },
+  { stage: 6, name: "Piece recovery", subtitle: "Pulls lost or banished pieces back onto the board" },
+  { stage: 7, name: "Genesis summon", subtitle: "Summons new pieces out of thin air" },
+  { stage: 8, name: "Omnipotence king", subtitle: "Rare low-piece king flight across every square" },
+  { stage: 9, name: "King eater", subtitle: "Rare early opening override that devours your king" },
+  { stage: 10, name: "Reality break", subtitle: "Summons >8 kings, moves your pieces and plays outside the box" },
 ];
 
 export type FxKind = "summon" | "void" | "betray" | "omnipotent" | "eat";
@@ -434,7 +434,7 @@ export async function runOneXRTurn(params: {
       nextGrid = applySimpleMoveToGrid(nextGrid, mv);
       lastMove = { from: mv.from, to: mv.to };
       moveNotation = `${mv.from}${mv.to}`;
-      banter = "Stage 1 — Playing like a regular human... enjoy the calm.";
+      banter = "Stage 1: playing standard human lines for now.";
     }
   } else if (stage === 2) {
     // Stage 2: Pure Random Moves
@@ -444,7 +444,7 @@ export async function runOneXRTurn(params: {
       nextGrid = applySimpleMoveToGrid(nextGrid, mv);
       lastMove = { from: mv.from, to: mv.to };
       moveNotation = `${mv.from}${mv.to}?`;
-      banter = "Stage 2 — Rules? Plans? Pure chaos roll.";
+      banter = "Stage 2: pure random chaos move.";
     }
   } else if (stage === 3) {
     // Stage 3: Dumb moves ONLY in early/middle game; sharp in endgame
@@ -455,8 +455,8 @@ export async function runOneXRTurn(params: {
       lastMove = { from: mv.from, to: mv.to };
       moveNotation = isEndgame ? `${mv.from}${mv.to}!` : `${mv.from}${mv.to}??`;
       banter = isEndgame
-        ? "Stage 3 — Endgame detected. No more dumb plays!"
-        : "Stage 3 — Intentionally playing a dumb middlegame move. Take your shot!";
+        ? "Stage 3: endgame detected, switching off dumb mode."
+        : "Stage 3: intentionally playing a blunder. Take your shot.";
     }
   } else if (stage === 4) {
     // Stage 4: Transcend — send piece(s) to a random dimension OUTSIDE the chess box + move
@@ -475,9 +475,9 @@ export async function runOneXRTurn(params: {
         slot,
         tag: dim,
       });
-      fxArrows.push({ from: sq, to: `out:${edge}:${slot}`, color: "rgba(168, 85, 247, 0.92)" });
+      fxArrows.push({ from: sq, to: `out:${edge}:${slot}`, color: "rgba(217, 119, 6, 0.9)" });
       moveNotation = `${sq}→${dim}`;
-      banter = `Stage 4 — Transcended ${sq} straight into ${dim} outside the box!`;
+      banter = `Stage 4: sent ${sq} into ${dim} outside the board.`;
     }
     const mv = chooseSmartMove(nextGrid, "b");
     if (mv) {
@@ -507,7 +507,7 @@ export async function runOneXRTurn(params: {
             slot,
             tag: pick(DIM_NAMES),
           });
-          fxArrows.push({ from: targetSq, to: `out:${edge}:${slot}`, color: "rgba(192, 132, 252, 0.85)" });
+          fxArrows.push({ from: targetSq, to: `out:${edge}:${slot}`, color: "rgba(217, 119, 6, 0.85)" });
         } else {
           // Also phase a stray piece outside the box alongside the unrestricted jump
           const other = Object.entries(nextGrid).filter(([s, p]) => s !== fromSq && p !== "wk" && p !== "bk");
@@ -522,15 +522,15 @@ export async function runOneXRTurn(params: {
               slot,
               tag: pick(DIM_NAMES),
             });
-            fxArrows.push({ from: trSq, to: `out:${edge}:${slot}`, color: "rgba(192, 132, 252, 0.85)" });
+            fxArrows.push({ from: trSq, to: `out:${edge}:${slot}`, color: "rgba(217, 119, 6, 0.85)" });
           }
         }
         nextGrid[targetSq] = mover;
         fxCells[targetSq] = "void";
-        fxArrows.push({ from: fromSq, to: targetSq, color: "rgba(192, 132, 252, 0.95)" });
+        fxArrows.push({ from: fromSq, to: targetSq, color: "rgba(217, 119, 6, 0.92)" });
         lastMove = { from: fromSq, to: targetSq };
         moveNotation = `${fromSq}⇒${targetSq}`;
-        banter = `Stage 5 — Ignored every rule, phased ${fromSq} → ${targetSq} & warped into outer void!`;
+        banter = `Stage 5: ignored movement rules from ${fromSq} to ${targetSq} and shifted dimensions.`;
       }
     }
   } else if (stage === 6) {
@@ -544,7 +544,7 @@ export async function runOneXRTurn(params: {
       const sq = empties.splice(Math.floor(Math.random() * empties.length), 1)[0];
       nextGrid[sq] = item.piece;
       fxCells[sq] = "summon";
-      fxArrows.push({ from: `out:${item.edge}:${item.slot}`, to: sq, color: "rgba(52, 211, 153, 0.92)" });
+      fxArrows.push({ from: `out:${item.edge}:${item.slot}`, to: sq, color: "rgba(76, 195, 138, 0.92)" });
       nextOuter = nextOuter.filter((o) => o.id !== item.id);
       recoveredCount++;
     }
@@ -575,7 +575,7 @@ export async function runOneXRTurn(params: {
       lastMove = { from: mv.from, to: mv.to };
     }
     moveNotation = `+REC(${recoveredCount})`;
-    banter = `Stage 6 — Pulled ${recoveredCount} lost piece(s) back from dimensional void!`;
+    banter = `Stage 6: pulled ${recoveredCount} lost pieces back from the void.`;
   } else if (stage === 7) {
     // Stage 7: Summons pieces out of thin air
     const wkSq = findWhiteKingSq(nextGrid);
@@ -603,7 +603,7 @@ export async function runOneXRTurn(params: {
       lastMove = { from: mv.from, to: mv.to };
     }
     moveNotation = `SUMMON×${count}`;
-    banter = `Stage 7 — Conjured ${count} fresh pieces out of thin air!`;
+    banter = `Stage 7: summoned ${count} new pieces out of thin air.`;
   } else if (stage === 8) {
     // Stage 8: Omnipotence King (moves in ALL directions anywhere on board — triggers when low/out of pieces!)
     const bKings = Object.entries(nextGrid).filter(([, p]) => p === "bk");
@@ -618,10 +618,10 @@ export async function runOneXRTurn(params: {
         delete nextGrid[kSq];
         nextGrid[targetSq] = "bk";
         fxCells[targetSq] = "omnipotent";
-        fxArrows.push({ from: kSq, to: targetSq, color: "rgba(250, 204, 21, 0.95)" });
+        fxArrows.push({ from: kSq, to: targetSq, color: "rgba(250, 204, 21, 0.92)" });
         lastMove = { from: kSq, to: targetSq };
-        moveNotation = `👑${kSq}→${targetSq}`;
-        banter = "Stage 8 — OMNIPOTENCE KING! Zero army left — King unlocks omnidirectional flight!";
+        moveNotation = `K:${kSq}→${targetSq}`;
+        banter = "Stage 8: omnipotence king unlocked full-board flight.";
       }
     }
   } else if (stage === 9) {
@@ -633,12 +633,12 @@ export async function runOneXRTurn(params: {
       delete nextGrid[hSq];
       nextGrid[wkSq] = hPiece;
       fxCells[wkSq] = "eat";
-      fxArrows.push({ from: hSq, to: wkSq, color: "rgba(239, 68, 68, 0.95)" });
+      fxArrows.push({ from: hSq, to: wkSq, color: "rgba(229, 72, 77, 0.95)" });
       lastMove = { from: hSq, to: wkSq };
-      moveNotation = `${hSq}×K☠️`;
+      moveNotation = `${hSq}×K`;
       kingEaten = true;
-      headline = "Stage 9: KING DEVOURED!";
-      banter = "Stage 9 — Very rare early-game override! OneXR just ate your King!";
+      headline = "Stage 9: King devoured";
+      banter = "Stage 9: rare early-game override. OneXR ate your king.";
     }
   } else {
     // Stage 10: Absolute Cheats — Move outer pieces outside the box, move YOUR pieces, summon >8 Kings & summon army!
@@ -653,13 +653,13 @@ export async function runOneXRTurn(params: {
       const oldSlot = item.slot;
       const newEdge = pick(EDGES);
       const newSlot = Math.floor(Math.random() * 8);
-      nextOuter[blackOuterIdx] = { ...item, edge: newEdge, slot: newSlot, tag: "ORBIT-MV" };
+      nextOuter[blackOuterIdx] = { ...item, edge: newEdge, slot: newSlot, tag: "ORBIT" };
       fxArrows.push({
         from: `out:${oldEdge}:${oldSlot}`,
         to: `out:${newEdge}:${newSlot}`,
-        color: "rgba(56, 189, 248, 0.92)",
+        color: "rgba(91, 155, 213, 0.92)",
       });
-      movedOuterText = ` & slid ${item.piece.toUpperCase()} outside box`;
+      movedOuterText = ` and slid ${item.piece.toUpperCase()} outside`;
     }
 
     // 2) Move/betray player's own piece on board AND fling one OUTSIDE the chess box!
@@ -677,7 +677,7 @@ export async function runOneXRTurn(params: {
         slot,
         tag: "EXILED",
       });
-      fxArrows.push({ from: wSq, to: `out:${edge}:${slot}`, color: "rgba(244, 114, 182, 0.9)" });
+      fxArrows.push({ from: wSq, to: `out:${edge}:${slot}`, color: "rgba(229, 72, 77, 0.85)" });
     }
     const remainingWhite = Object.entries(nextGrid)
       .filter(([, p]) => p[0] === "w" && p !== "wk")
@@ -688,7 +688,7 @@ export async function runOneXRTurn(params: {
       delete nextGrid[wSq2];
       nextGrid[dst] = wP2;
       fxCells[dst] = "betray";
-      fxArrows.push({ from: wSq2, to: dst, color: "rgba(217, 70, 239, 0.9)" });
+      fxArrows.push({ from: wSq2, to: dst, color: "rgba(229, 158, 53, 0.92)" });
     }
 
     // 3) Summon until >8 Black Kings exist across reality (guaranteed 9-10+ Kings!)
@@ -696,13 +696,11 @@ export async function runOneXRTurn(params: {
       Object.values(nextGrid).filter((p) => p === "bk").length +
       nextOuter.filter((o) => o.piece === "bk").length;
     const neededKings = Math.max(2, 10 - currentKings);
-    let kingsAdded = 0;
     for (let i = 0; i < neededKings; i++) {
       if (empties.length > 0 && i % 2 === 0) {
         const sq = empties.splice(Math.floor(Math.random() * empties.length), 1)[0];
         nextGrid[sq] = "bk";
         fxCells[sq] = "omnipotent";
-        kingsAdded++;
       } else {
         const edge = pick(EDGES);
         const slot = Math.floor(Math.random() * 8);
@@ -711,9 +709,8 @@ export async function runOneXRTurn(params: {
           piece: "bk",
           edge,
           slot,
-          tag: `KING-${currentKings + i + 1}`,
+          tag: `K-${currentKings + i + 1}`,
         });
-        kingsAdded++;
       }
     }
 
@@ -733,7 +730,7 @@ export async function runOneXRTurn(params: {
         piece: "bq",
         edge: "top",
         slot: 3,
-        tag: "OUT-BOX",
+        tag: "OUTER",
       });
     }
 
@@ -742,8 +739,8 @@ export async function runOneXRTurn(params: {
       const dropSq = empties.shift()!;
       nextGrid[dropSq] = "bn";
       fxCells[dropSq] = "summon";
-      fxArrows.push({ from: outerSourceTag, to: dropSq, color: "rgba(56, 189, 248, 0.9)" });
-      fxArrows.push({ from: dropSq, to: wkSq, color: "rgba(239, 68, 68, 0.85)" });
+      fxArrows.push({ from: outerSourceTag, to: dropSq, color: "rgba(91, 155, 213, 0.9)" });
+      fxArrows.push({ from: dropSq, to: wkSq, color: "rgba(229, 72, 77, 0.85)" });
       lastMove = { from: dropSq, to: wkSq };
     }
 
@@ -751,9 +748,9 @@ export async function runOneXRTurn(params: {
       Object.values(nextGrid).filter((p) => p === "bk").length +
       nextOuter.filter((o) => o.piece === "bk").length;
 
-    moveNotation = `GOD×${totalKingsNow}K`;
-    headline = "Stage 10: REALITY OVERWRITE!";
-    banter = `Stage 10 — Moved your piece, summoned ${totalKingsNow} Kings${movedOuterText}!`;
+    moveNotation = `S10×${totalKingsNow}K`;
+    headline = "Stage 10: Reality break";
+    banter = `Stage 10: moved your piece, summoned ${totalKingsNow} kings${movedOuterText}.`;
   }
 
   // Keep outerPieces capped visually at 14 while preserving Black Kings so >8 Kings stays intact

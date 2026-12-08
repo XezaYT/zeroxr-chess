@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { User } from "lucide-react";
 import { ChessPiece, PieceCode } from "./ChessPiece";
 
 interface PlayerStripProps {
@@ -8,7 +9,7 @@ interface PlayerStripProps {
   rating?: number;
   badge?: string;
   isBot?: boolean;
-  avatarEmoji?: string;
+  avatarIcon?: React.ReactNode;
   avatarBg?: string;
   thinking?: boolean;
   banter?: string;
@@ -31,8 +32,8 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
   rating,
   badge,
   isBot,
-  avatarEmoji = "♟️",
-  avatarBg = "linear-gradient(135deg, #3c3934, #57534d)",
+  avatarIcon,
+  avatarBg = "#34312d",
   thinking,
   banter,
   capturedPieces,
@@ -45,46 +46,46 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
     <div className="flex flex-col gap-1 w-full">
       {isBot && banter && (
         <div className="hidden sm:flex items-center gap-2 ml-12 animate-fadeIn">
-          <div className="relative bg-[#383632] text-[#e6e4df] text-xs px-3 py-1.5 rounded-lg border border-[#4a4742] shadow-md max-w-full">
-            <span className="absolute -bottom-1.5 left-3 w-2.5 h-2.5 bg-[#383632] border-r border-b border-[#4a4742] rotate-45" />
+          <div className="relative bg-[#383632] text-[#e6e4df] text-xs px-3 py-1 rounded-lg border border-white/10 max-w-full">
+            <span className="absolute -bottom-1.5 left-3 w-2.5 h-2.5 bg-[#383632] border-r border-b border-white/10 rotate-45" />
             <span className="relative z-10">{banter}</span>
           </div>
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 px-0.5 py-0.5 sm:py-1">
+      <div className="flex items-center justify-between gap-2 py-1">
         <div className="flex items-center gap-2 min-w-0">
           <div
-            className="w-8 h-8 sm:w-10 sm:h-10 rounded-[6px] flex items-center justify-center text-base sm:text-lg shadow-inner shrink-0 border border-white/10 relative"
-            style={{ background: avatarBg }}
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-md flex items-center justify-center shrink-0 border border-white/10 relative text-[#e6e4df]"
+            style={{ backgroundColor: avatarBg }}
           >
-            <span>{avatarEmoji}</span>
+            {avatarIcon ?? <User className="w-4 h-4 text-[#b3b0aa]" strokeWidth={1.6} />}
             {thinking && (
-              <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#81b64c] ring-2 ring-[#302e2b] animate-pulse" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#81b64c] ring-2 ring-[#302e2b]" />
             )}
           </div>
 
           <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-bold text-xs sm:text-sm text-[#f3f2ef] truncate">{name}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-xs sm:text-sm text-[#f3f2ef] truncate">
+                {name}
+              </span>
               {rating ? (
-                <span className="text-[11px] sm:text-xs font-semibold text-[#b3b0aa]">({rating})</span>
+                <span className="text-xs font-medium text-[#b3b0aa] tabular-nums">({rating})</span>
               ) : null}
               {badge && (
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#3c3934] text-[#9ec772] border border-[#4e4b45]">
+                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#262421] text-[#b3b0aa] border border-white/10">
                   {badge}
                 </span>
               )}
               {thinking && (
-                <span className="text-[11px] font-medium text-[#81b64c] animate-pulse">
-                  thinking…
-                </span>
+                <span className="text-[11px] font-medium text-[#81b64c]">Thinking</span>
               )}
             </div>
 
             {isBot && banter && (
               <div className="sm:hidden text-[11px] text-[#b3b0aa] truncate leading-tight">
-                “{banter}”
+                {banter}
               </div>
             )}
 
@@ -97,7 +98,9 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
                 ))}
               </div>
               {materialAdv > 0 && (
-                <span className="text-[11px] font-bold text-[#c2bfba] ml-1">+{materialAdv}</span>
+                <span className="text-[11px] font-medium text-[#c2bfba] tabular-nums ml-1">
+                  +{materialAdv}
+                </span>
               )}
             </div>
           </div>
@@ -105,11 +108,11 @@ export const PlayerStrip: React.FC<PlayerStripProps> = ({
 
         {clockSeconds !== null && (
           <div
-            className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] font-mono font-bold text-sm sm:text-lg tabular-nums shrink-0 border transition-colors ${
+            className={`px-3 py-1 rounded-[5px] font-mono font-semibold text-sm sm:text-lg tabular-nums shrink-0 border transition-colors ${
               isClockActive
                 ? isWhiteSide
-                  ? "bg-[#f4f3ef] text-[#22201d] border-white shadow-sm"
-                  : "bg-[#22201d] text-[#f4f3ef] border-[#81b64c] shadow-sm"
+                  ? "bg-[#f4f3ef] text-[#22201d] border-white"
+                  : "bg-[#22201d] text-[#f4f3ef] border-[#81b64c]"
                 : "bg-[#262421] text-[#8b8882] border-[#383530]"
             } ${isClockActive && clockSeconds <= 15 ? "!bg-[#7f1d1d] !text-white !border-[#ef4444]" : ""}`}
           >
