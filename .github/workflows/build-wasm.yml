@@ -24,7 +24,7 @@ jobs:
       - name: Compile ZeroXR to WebAssembly (SIMD128)
         run: |
           mkdir -p dist-wasm
-          emcc -O3 -std=c++20 -msimd128 \
+          em++ -O3 -std=c++20 -msimd128 \
             -Wall -Wextra -Wno-unused-function \
             src/board.cpp src/eval.cpp src/nnue.cpp src/search.cpp src/wasm_api.cpp \
             -sMODULARIZE=1 \
