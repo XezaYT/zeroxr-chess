@@ -118,7 +118,7 @@ inline SearchLimits parse_go(std::istringstream& iss) {
 }
 
 inline void print_uci_info() {
-    std::cout << "id name ZeroXR 1.0" << (nnue::is_loaded() ? " NNUE" : "") << "\n"
+    std::cout << "id name ZeroXR 2.0" << (nnue::is_loaded() ? " NNUE" : "") << "\n"
               << "id author ZeroXR\n"
               << "option name Hash type spin default 64 min 1 max 2048\n"
               << "option name Threads type spin default 1 min 1 max 16\n"

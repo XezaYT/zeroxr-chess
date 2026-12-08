@@ -26,7 +26,7 @@ void init_lmr() {
             if (d == 0 || m == 0) {
                 LMR_TABLE[d][m] = 0;
             } else {
-                LMR_TABLE[d][m] = int(0.75 + std::log(double(d)) * std::log(double(m)) / 2.25);
+                LMR_TABLE[d][m] = int(0.80 + std::log(double(d)) * std::log(double(m)) / 2.05);
             }
         }
     }
@@ -95,7 +95,7 @@ TranspositionTable::TranspositionTable(size_t mb) {
 void TranspositionTable::resize(size_t mb) {
     size_t bytes = std::max<size_t>(mb, 1) * 1024ULL * 1024ULL;
     size_t count = bytes / sizeof(TTEntry);
-    size_t pow2 = 1;
+    size_t pow2 = 4;
     while (pow2 * 2 <= count) pow2 *= 2;
     table = std::vector<TTEntry>(pow2);
     clear();
@@ -110,40 +110,67 @@ void TranspositionTable::clear() {
 }
 
 bool TranspositionTable::probe(U64 hash, Move& move, int& score, int& depth, Bound& bound, bool& tt_pv, int ply) const {
-    size_t idx = hash & (table.size() - 1);
-    uint64_t d = table[idx].data.load(std::memory_order_relaxed);
-    uint64_t k = table[idx].key.load(std::memory_order_relaxed);
-    if ((k ^ d) != hash || d == 0) return false;
-    uint8_t unused_age;
-    unpack_tt_data(d, move, score, depth, bound, tt_pv, unused_age);
-    score = score_from_tt(score, ply);
-    return true;
+    size_t cluster_mask = (table.size() >> 2) - 1;
+    size_t base = (hash & cluster_mask) << 2;
+    for (int i = 0; i < 4; ++i) {
+        uint64_t d = table[base + i].data.load(std::memory_order_relaxed);
+        uint64_t k = table[base + i].key.load(std::memory_order_relaxed);
+        if (d != 0 && (k ^ d) == hash) {
+            uint8_t unused_age;
+            unpack_tt_data(d, move, score, depth, bound, tt_pv, unused_age);
+            score = score_from_tt(score, ply);
+            return true;
+        }
+    }
+    return false;
 }
 
 void TranspositionTable::store(U64 hash, Move move, int score, int depth, Bound bound, bool tt_pv, int ply) {
-    size_t idx = hash & (table.size() - 1);
-    uint64_t old_d = table[idx].data.load(std::memory_order_relaxed);
-    uint64_t old_k = table[idx].key.load(std::memory_order_relaxed);
+    size_t cluster_mask = (table.size() >> 2) - 1;
+    size_t base = (hash & cluster_mask) << 2;
+    int replace_idx = 0;
+    int worst_quality = 1000000;
+    bool same_key = false;
+    uint64_t old_d = 0;
 
-    bool same_key = (old_k ^ old_d) == hash;
-    if (old_d != 0 && !same_key) {
+    for (int i = 0; i < 4; ++i) {
+        uint64_t d = table[base + i].data.load(std::memory_order_relaxed);
+        uint64_t k = table[base + i].key.load(std::memory_order_relaxed);
+        if (d == 0) {
+            replace_idx = i;
+            break;
+        }
+        if ((k ^ d) == hash) {
+            replace_idx = i;
+            same_key = true;
+            old_d = d;
+            break;
+        }
+        Move om; int os; int od; Bound ob; bool opv; uint8_t oage;
+        unpack_tt_data(d, om, os, od, ob, opv, oage);
+        int age_diff = (int(age) - int(oage)) & 31;
+        int quality = od - age_diff * 8 + (ob == BOUND_EXACT ? 2 : 0);
+        if (quality < worst_quality) {
+            worst_quality = quality;
+            replace_idx = i;
+            old_d = d;
+        }
+    }
+
+    if (same_key) {
         Move om; int os; int od; Bound ob; bool opv; uint8_t oage;
         unpack_tt_data(old_d, om, os, od, ob, opv, oage);
-        if (oage == age && depth < od - 2 && bound != BOUND_EXACT) {
+        if (move == MOVE_NONE) move = om;
+        tt_pv = tt_pv || opv;
+        if (depth < od - 1 && bound != BOUND_EXACT) {
             return;
         }
     }
 
     int tt_score = score_to_tt(score, ply);
-    if (same_key && move == MOVE_NONE) {
-        Move om; int os; int od; Bound ob; bool opv; uint8_t oage;
-        unpack_tt_data(old_d, om, os, od, ob, opv, oage);
-        move = om;
-        tt_pv = tt_pv || opv;
-    }
     uint64_t new_d = pack_tt_data(move, int16_t(tt_score), int8_t(depth), bound, tt_pv, age);
-    table[idx].data.store(new_d, std::memory_order_relaxed);
-    table[idx].key.store(hash ^ new_d, std::memory_order_relaxed);
+    table[base + replace_idx].data.store(new_d, std::memory_order_relaxed);
+    table[base + replace_idx].key.store(hash ^ new_d, std::memory_order_relaxed);
 }
 
 struct SearchWorker {
@@ -246,6 +273,9 @@ struct SearchWorker {
                  + np_corr[board.side][0][board.non_pawn_hash[WHITE] & 16383]
                  + np_corr[board.side][1][board.non_pawn_hash[BLACK] & 16383];
         int adj = raw_eval + corr / 256;
+        if (board.halfmove > 20) {
+            adj = (adj * std::max(10, 120 - int(board.halfmove))) / 100;
+        }
         return std::clamp(adj, -MATE_SCORE + MAX_PLY + 1, MATE_SCORE - MAX_PLY - 1);
     }
 
@@ -401,22 +431,37 @@ struct SearchWorker {
         if (board.is_repetition(ply) || board.is_insufficient_material() || board.halfmove >= 100)
             return draw_score();
 
+        bool pv_node = (beta - alpha) > 1;
+        Move tt_move = MOVE_NONE;
+        int tt_score = 0;
+        int tt_depth = -1;
+        Bound tt_bound = BOUND_NONE;
+        bool tt_was_pv = false;
+        bool tt_hit = tt->probe(board.hash, tt_move, tt_score, tt_depth, tt_bound, tt_was_pv, ply);
+        if (tt_hit && !pv_node) {
+            if (tt_bound == BOUND_EXACT) return tt_score;
+            if (tt_bound == BOUND_LOWER && tt_score >= beta) return tt_score;
+            if (tt_bound == BOUND_UPPER && tt_score <= alpha) return tt_score;
+        }
+
         bool in_check = board.in_check();
         int stand_pat = -INF;
 
         if (!in_check) {
             stand_pat = adjust_eval(eval_pos(ply));
-            if (stand_pat >= beta) return beta;
+            if (stand_pat >= beta) return stand_pat;
             if (stand_pat > alpha) alpha = stand_pat;
         }
 
         MoveList list;
         board.generate_pseudo_moves(list, !in_check);
         int scores[256];
-        score_moves(list, scores, MOVE_NONE, ply, true);
+        score_moves(list, scores, tt_move, ply, true);
 
         int legal_played = 0;
         int best_score = in_check ? -INF : stand_pat;
+        Move best_move = MOVE_NONE;
+        Bound bound = BOUND_UPPER;
         UndoInfo undo;
 
         static constexpr int DELTA_VAL[7] = {100, 340, 365, 515, 1025, 0, 0};
@@ -425,11 +470,11 @@ struct SearchWorker {
             pick_next(list, scores, i);
             Move m = list.moves[i];
 
-            if (!in_check) {
+            if (!in_check && m != tt_move) {
                 PieceType promo = move_promo(m);
                 if (promo == NO_PIECE_TYPE) {
                     PieceType vic = (move_flag(m) == FLAG_EP) ? PAWN : piece_type(board.mailbox[move_to(m)]);
-                    if (stand_pat + DELTA_VAL[vic] + 200 <= alpha) continue;
+                    if (stand_pat + DELTA_VAL[vic] + 190 <= alpha) continue;
                 }
                 if (!board.see_ge(m, 0)) continue;
             }
@@ -448,9 +493,14 @@ struct SearchWorker {
 
             if (score > best_score) {
                 best_score = score;
+                best_move = m;
                 if (score > alpha) {
                     alpha = score;
-                    if (score >= beta) return beta;
+                    bound = BOUND_EXACT;
+                    if (score >= beta) {
+                        bound = BOUND_LOWER;
+                        break;
+                    }
                 }
             }
         }
@@ -458,10 +508,11 @@ struct SearchWorker {
         if (in_check && legal_played == 0) {
             return -MATE_SCORE + ply;
         }
+        tt->store(board.hash, best_move, best_score, 0, bound, tt_was_pv, ply);
         return best_score;
     }
 
-    int alpha_beta(int alpha, int beta, int depth, int ply, bool cutnode) {
+    int alpha_beta(int alpha, int beta, int depth, int ply, bool cutnode, bool do_nmp = true) {
         pv_len[ply] = 0;
 
         check_limits();
@@ -527,12 +578,12 @@ struct SearchWorker {
                 if (q <= alpha) return q;
             }
 
-            // Null Move Pruning
-            if (!pv_node && !in_check &&
+            // Null Move Pruning (with Verification at depth >= 12)
+            if (do_nmp && !pv_node && !in_check &&
                 ss[ply - 1].move != MOVE_NONE &&
                 depth >= 3 && eval >= beta &&
                 board.has_non_pawn_material(board.side)) {
-                int R = 3 + depth / 6 + std::min((eval - beta) / 200, 3);
+                int R = 3 + depth / 5 + std::min((eval - beta) / 180, 3);
                 UndoInfo null_undo;
                 board.make_null_move(null_undo);
                 ss[ply].move = MOVE_NONE;
@@ -543,7 +594,11 @@ struct SearchWorker {
 
                 if (stop_flag->load(std::memory_order_relaxed)) return 0;
                 if (null_score >= beta) {
-                    return (null_score >= MATE_SCORE - MAX_PLY) ? beta : null_score;
+                    if (null_score >= MATE_SCORE - MAX_PLY) null_score = beta;
+                    if (depth < 12) return null_score;
+                    int verif = alpha_beta(beta - 1, beta, std::max(1, depth - 1 - R), ply, false, false);
+                    if (stop_flag->load(std::memory_order_relaxed)) return 0;
+                    if (verif >= beta) return null_score;
                 }
             }
 
@@ -615,6 +670,7 @@ struct SearchWorker {
                     int lmp_limit = (3 + depth * depth) / (improving ? 1 : 2);
                     if (depth <= 4 && legal_played >= lmp_limit) continue;
                     if (!pv_node && depth <= 6 && eval + 115 * depth + 110 <= alpha) continue;
+                    if (!is_killer && depth <= 4 && scores[i] < -2200 * depth) continue;
                     if (depth <= 5 && !board.see_ge(m, -25 * depth * depth)) continue;
                 } else if (is_capture && !in_check) {
                     if (depth <= 4 && !board.see_ge(m, -95 * depth)) continue;
@@ -652,6 +708,8 @@ struct SearchWorker {
             }
 
             Piece moved_p = board.mailbox[move_from(m)];
+            bool pawn_7th = (piece_type(moved_p) == PAWN) &&
+                            (rank_of(move_to(m)) == 6 || rank_of(move_to(m)) == 1);
             if (!board.make_move(m, undo)) continue;
             legal_played++;
             ss[ply].move = m;
@@ -659,7 +717,9 @@ struct SearchWorker {
             push_acc(ply, m, moved_p, undo.captured);
 
             bool gives_check = board.in_check();
-            if (ext == 0 && gives_check && ply < 2 * root_depth) ext = 1;
+            if (ext == 0 && ply < 2 * root_depth && (gives_check || (pawn_7th && scores[i] >= 0))) {
+                ext = 1;
+            }
             int new_depth = std::max(0, depth - 1 + ext);
 
             int score = 0;
@@ -682,7 +742,9 @@ struct SearchWorker {
 
                 score = -alpha_beta(-alpha - 1, -alpha, new_depth - r, ply + 1, true);
                 if (r > 0 && score > alpha && !stop_flag->load(std::memory_order_relaxed)) {
-                    score = -alpha_beta(-alpha - 1, -alpha, new_depth, ply + 1, !cutnode);
+                    bool do_deeper = score > (best_score + 70 + 12 * new_depth);
+                    int rd = new_depth + (do_deeper ? 1 : 0);
+                    score = -alpha_beta(-alpha - 1, -alpha, rd, ply + 1, !cutnode);
                 }
                 if (pv_node && score > alpha && score < beta && !stop_flag->load(std::memory_order_relaxed)) {
                     score = -alpha_beta(-beta, -alpha, new_depth, ply + 1, false);
