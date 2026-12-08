@@ -54,6 +54,8 @@ public:
     void set_threads(int n) { num_threads = std::max(1, std::min(n, 16)); }
     void set_contempt(int cp) { contempt = std::clamp(cp, 0, 300); }
     int get_contempt() const { return contempt; }
+    void set_skill(int s) { skill_level = std::clamp(s, 1, 20); }
+    int get_skill() const { return skill_level; }
     void new_game();
     void stop() { stop_flag.store(true, std::memory_order_relaxed); }
 
@@ -63,6 +65,7 @@ private:
     TranspositionTable tt;
     int num_threads = 1;
     int contempt = 25;
+    int skill_level = 20;
     std::atomic<bool> stop_flag{false};
     std::atomic<uint64_t> total_nodes{0};
 };

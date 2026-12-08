@@ -6,7 +6,10 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <random>
+#if !defined(__EMSCRIPTEN__)
 #include <thread>
+#endif
 
 namespace titan {
 
@@ -76,6 +79,10 @@ struct StackEntry {
     Move excluded_move = MOVE_NONE;
     int static_eval = -INF;
     bool tt_pv = false;
+    Move dirty_move = MOVE_NONE;
+    Piece dirty_moved = NO_PIECE;
+    Piece dirty_captured = NO_PIECE;
+    bool acc_computed = false;
     nnue::Accumulator acc;
 };
 
@@ -185,8 +192,53 @@ struct SearchWorker {
         return (board.side == root_side) ? -contempt : contempt;
     }
 
-    inline int eval_pos(int ply) const {
-        return nnue::is_loaded() ? nnue::evaluate_acc(ss[ply].acc, board) : evaluate(board);
+    inline void ensure_acc(int ply) {
+        if (ss[ply].acc_computed) return;
+        int p = ply;
+        while (p > 0 && !ss[p].acc_computed) --p;
+
+        if (!ss[p].acc_computed || ply - p > 4) {
+            ss[ply].acc.refresh(board);
+            ss[ply].acc_computed = true;
+            return;
+        }
+
+        for (int c_int = 0; c_int < 2; ++c_int) {
+            Color persp = Color(c_int);
+            bool need_refresh = false;
+            for (int k = p + 1; k <= ply; ++k) {
+                Move dm = ss[k].dirty_move;
+                if (dm != MOVE_NONE && piece_type(ss[k].dirty_moved) == KING && piece_color(ss[k].dirty_moved) == persp) {
+                    int from = move_from(dm);
+                    int to = move_to(dm);
+                    int old_rel = (persp == WHITE) ? from : (from ^ 56);
+                    int new_rel = (persp == WHITE) ? to : (to ^ 56);
+                    if ((file_of(old_rel) >= 4) != (file_of(new_rel) >= 4) ||
+                        nnue::KING_BUCKETS[old_rel] != nnue::KING_BUCKETS[new_rel]) {
+                        need_refresh = true;
+                        break;
+                    }
+                }
+            }
+            if (need_refresh) {
+                ss[ply].acc.refresh_perspective(persp, board);
+            } else {
+                std::memcpy(ss[ply].acc.colors[persp], ss[p].acc.colors[persp], sizeof(ss[ply].acc.colors[persp]));
+                int ksq = board.king_sq(persp);
+                for (int k = p + 1; k <= ply; ++k) {
+                    if (ss[k].dirty_move != MOVE_NONE) {
+                        ss[ply].acc.update_move_persp(persp, ksq, ss[k].dirty_move, ss[k].dirty_moved, ss[k].dirty_captured);
+                    }
+                }
+            }
+        }
+        ss[ply].acc_computed = true;
+    }
+
+    inline int eval_pos(int ply) {
+        if (!nnue::is_loaded()) return evaluate(board);
+        ensure_acc(ply);
+        return nnue::evaluate_acc(ss[ply].acc, board);
     }
 
     inline int adjust_eval(int raw_eval) const {
@@ -217,8 +269,10 @@ struct SearchWorker {
 
     inline void push_acc(int ply, Move m, Piece moved, Piece captured) {
         if (nnue::is_loaded()) {
-            ss[ply + 1].acc = ss[ply].acc;
-            ss[ply + 1].acc.update_move(board, m, moved, captured);
+            ss[ply + 1].dirty_move = m;
+            ss[ply + 1].dirty_moved = moved;
+            ss[ply + 1].dirty_captured = captured;
+            ss[ply + 1].acc_computed = false;
         }
     }
 
@@ -483,7 +537,7 @@ struct SearchWorker {
                 board.make_null_move(null_undo);
                 ss[ply].move = MOVE_NONE;
                 ss[ply].moved_piece = NO_PIECE;
-                if (nnue::is_loaded()) ss[ply + 1].acc = ss[ply].acc;
+                push_acc(ply, MOVE_NONE, NO_PIECE, NO_PIECE);
                 int null_score = -alpha_beta(-beta, -beta + 1, depth - 1 - R, ply + 1, !cutnode);
                 board.unmake_null_move(null_undo);
 
@@ -708,9 +762,14 @@ void SearchEngine::new_game() {
     tt.clear();
 }
 
-Move SearchEngine::go(Board& board, const SearchLimits& limits, bool silent) {
+Move SearchEngine::go(Board& board, const SearchLimits& in_limits, bool silent) {
     init_lmr();
     init_eval();
+    SearchLimits limits = in_limits;
+    if (skill_level < 20) {
+        int cap = (skill_level <= 4) ? 2 : (skill_level <= 9) ? 4 : (skill_level <= 15) ? 7 : 10;
+        limits.depth = std::min(limits.depth, cap);
+    }
     tt.new_search();
     stop_flag.store(false, std::memory_order_relaxed);
     total_nodes.store(0, std::memory_order_relaxed);
@@ -762,7 +821,10 @@ Move SearchEngine::go(Board& board, const SearchLimits& limits, bool silent) {
         w.root_side = board.side;
         w.contempt = contempt;
         w.clear_heuristics();
-        if (nnue::is_loaded()) w.ss[0].acc.refresh(w.board);
+        if (nnue::is_loaded()) {
+            w.ss[0].acc.refresh(w.board);
+            w.ss[0].acc_computed = true;
+        }
 
         int prev_score = 0;
         Move best_move = root_legal.moves[0];
@@ -879,7 +941,10 @@ Move SearchEngine::go(Board& board, const SearchLimits& limits, bool silent) {
         }
     };
 
-    if (num_threads <= 1) {
+#if defined(__EMSCRIPTEN__)
+    run_worker(0, global_best);
+#else
+    if (num_threads <= 1 || skill_level < 20) {
         run_worker(0, global_best);
     } else {
         std::vector<std::thread> helpers;
@@ -889,6 +954,62 @@ Move SearchEngine::go(Board& board, const SearchLimits& limits, bool silent) {
         }
         run_worker(0, global_best);
         for (auto& th : helpers) th.join();
+    }
+#endif
+
+    if (skill_level < 20 && root_legal.count > 1 && limits.movetime_ms != 0) {
+        // Pick among sound root moves with controlled variance proportional to (20 - skill)
+        stop_flag.store(false, std::memory_order_relaxed);
+        auto wp = std::make_unique<SearchWorker>();
+        SearchWorker& w = *wp;
+        w.board = board;
+        w.tt = &tt;
+        w.stop_flag = &stop_flag;
+        w.total_nodes = &total_nodes;
+        w.start_time = start;
+        w.hard_limit_ms = -1;
+        w.max_nodes = 0;
+        w.root_side = board.side;
+        w.contempt = contempt;
+        w.clear_heuristics();
+        if (nnue::is_loaded()) {
+            w.ss[0].acc.refresh(w.board);
+            w.ss[0].acc_computed = true;
+        }
+        int probe_d = std::max(1, std::min(3, limits.depth - 1));
+        w.root_depth = probe_d;
+        std::vector<std::pair<int, Move>> scored;
+        scored.reserve(root_legal.count);
+        UndoInfo u;
+        for (int i = 0; i < root_legal.count; ++i) {
+            Move rm = root_legal.moves[i];
+            Piece mp = w.board.mailbox[move_from(rm)];
+            if (!w.board.make_move(rm, u)) continue;
+            w.ss[0].move = rm;
+            w.ss[0].moved_piece = mp;
+            w.push_acc(0, rm, mp, u.captured);
+            int sc = -w.alpha_beta(-INF, INF, probe_d - 1, 1, false);
+            w.board.unmake_move(rm, u);
+            scored.push_back({sc, rm});
+        }
+        if (!scored.empty()) {
+            int best_sc = -INF;
+            for (const auto& it : scored) best_sc = std::max(best_sc, it.first);
+            int delta = (20 - skill_level) * (20 - skill_level) * 2; // e.g. skill 4 -> 512cp, skill 10 -> 200cp, skill 15 -> 50cp
+            thread_local std::mt19937 rng(std::random_device{}());
+            int noisy_best = -INF;
+            Move chosen = global_best;
+            for (const auto& it : scored) {
+                if (best_sc - it.first > delta + 60) continue;
+                std::uniform_int_distribution<int> dist(-delta, delta);
+                int nsc = it.first + dist(rng);
+                if (nsc > noisy_best) {
+                    noisy_best = nsc;
+                    chosen = it.second;
+                }
+            }
+            global_best = chosen;
+        }
     }
 
     return global_best;

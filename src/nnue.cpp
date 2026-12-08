@@ -117,12 +117,43 @@ void Accumulator::refresh(const Board& board) {
     refresh_perspective(BLACK, board);
 }
 
-void Accumulator::update_move(const Board& board_after, Move m, Piece moved, Piece captured) {
+void Accumulator::update_move_persp(Color persp, int ksq, Move m, Piece moved, Piece captured) {
     int from = move_from(m);
     int to = move_to(m);
     MoveFlag flag = move_flag(m);
     PieceType promo = move_promo(m);
     Color us = piece_color(moved);
+
+    if (flag == FLAG_EP) {
+        int cap_sq = (us == WHITE) ? (to - 8) : (to + 8);
+        vec_sub_add(colors[persp],
+                    net->l1_weights[feature_index(persp, ksq, moved, from)],
+                    net->l1_weights[feature_index(persp, ksq, moved, to)]);
+        vec_sub(colors[persp], net->l1_weights[feature_index(persp, ksq, captured, cap_sq)]);
+    } else if (flag == FLAG_CASTLE) {
+        Piece rook = make_piece(us, ROOK);
+        int rfrom = (to == from + 2) ? (from + 3) : (from - 4);
+        int rto = (to == from + 2) ? (from + 1) : (from - 1);
+        vec_sub_add(colors[persp],
+                    net->l1_weights[feature_index(persp, ksq, moved, from)],
+                    net->l1_weights[feature_index(persp, ksq, moved, to)]);
+        vec_sub_add(colors[persp],
+                    net->l1_weights[feature_index(persp, ksq, rook, rfrom)],
+                    net->l1_weights[feature_index(persp, ksq, rook, rto)]);
+    } else {
+        Piece placed = (promo != NO_PIECE_TYPE) ? make_piece(us, promo) : moved;
+        vec_sub_add(colors[persp],
+                    net->l1_weights[feature_index(persp, ksq, moved, from)],
+                    net->l1_weights[feature_index(persp, ksq, placed, to)]);
+        if (captured != NO_PIECE) {
+            vec_sub(colors[persp], net->l1_weights[feature_index(persp, ksq, captured, to)]);
+        }
+    }
+}
+
+void Accumulator::update_move(const Board& board_after, Move m, Piece moved, Piece captured) {
+    int from = move_from(m);
+    int to = move_to(m);
 
     for (int c_int = 0; c_int < 2; ++c_int) {
         Color persp = Color(c_int);
@@ -138,31 +169,7 @@ void Accumulator::update_move(const Board& board_after, Move m, Piece moved, Pie
             }
         }
 
-        if (flag == FLAG_EP) {
-            int cap_sq = (us == WHITE) ? (to - 8) : (to + 8);
-            vec_sub_add(colors[persp],
-                        net->l1_weights[feature_index(persp, ksq, moved, from)],
-                        net->l1_weights[feature_index(persp, ksq, moved, to)]);
-            vec_sub(colors[persp], net->l1_weights[feature_index(persp, ksq, captured, cap_sq)]);
-        } else if (flag == FLAG_CASTLE) {
-            Piece rook = make_piece(us, ROOK);
-            int rfrom = (to == from + 2) ? (from + 3) : (from - 4);
-            int rto = (to == from + 2) ? (from + 1) : (from - 1);
-            vec_sub_add(colors[persp],
-                        net->l1_weights[feature_index(persp, ksq, moved, from)],
-                        net->l1_weights[feature_index(persp, ksq, moved, to)]);
-            vec_sub_add(colors[persp],
-                        net->l1_weights[feature_index(persp, ksq, rook, rfrom)],
-                        net->l1_weights[feature_index(persp, ksq, rook, rto)]);
-        } else {
-            Piece placed = (promo != NO_PIECE_TYPE) ? make_piece(us, promo) : moved;
-            vec_sub_add(colors[persp],
-                        net->l1_weights[feature_index(persp, ksq, moved, from)],
-                        net->l1_weights[feature_index(persp, ksq, placed, to)]);
-            if (captured != NO_PIECE) {
-                vec_sub(colors[persp], net->l1_weights[feature_index(persp, ksq, captured, to)]);
-            }
-        }
+        update_move_persp(persp, ksq, m, moved, captured);
     }
 }
 

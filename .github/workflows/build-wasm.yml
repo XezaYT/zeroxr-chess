@@ -1,0 +1,53 @@
+name: Build ZeroXR WASM
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - '.github/workflows/build-wasm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: emscripten-core/setup-emsdk@v15
+        with:
+          version: latest
+
+      - name: Compile ZeroXR to WebAssembly (SIMD128)
+        run: |
+          mkdir -p dist-wasm
+          emcc -O3 -std=c++20 -msimd128 \
+            -Wall -Wextra -Wno-unused-function \
+            src/board.cpp src/eval.cpp src/nnue.cpp src/search.cpp src/wasm_api.cpp \
+            -sMODULARIZE=1 \
+            -sEXPORT_NAME=createZeroXRModule \
+            -sINITIAL_MEMORY=134217728 \
+            -sALLOW_MEMORY_GROWTH=1 \
+            -sMAXIMUM_MEMORY=536870912 \
+            -sSTACK_SIZE=4194304 \
+            -sENVIRONMENT=worker,web \
+            -sFORCE_FILESYSTEM=1 \
+            -sEXPORTED_FUNCTIONS='["_zeroxr_init","_zeroxr_command","_malloc","_free"]' \
+            -sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","FS"]' \
+            -o dist-wasm/zeroxr.js
+          ls -lh dist-wasm/
+
+      - name: Upload WASM artifacts to v1.0-weights release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0-weights >/dev/null 2>&1; then
+            gh release upload v1.0-weights dist-wasm/zeroxr.js dist-wasm/zeroxr.wasm --clobber
+          else
+            gh release create v1.0-weights dist-wasm/zeroxr.js dist-wasm/zeroxr.wasm \
+              --title "ZeroXR 1.0 NNUE Weights & WASM" \
+              --notes "Prebuilt ZeroXR 1.0 NNUE weights and WebAssembly engine."
+          fi

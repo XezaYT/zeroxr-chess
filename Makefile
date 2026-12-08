@@ -2,7 +2,7 @@ CXX := clang++
 CXXFLAGS := -O3 -std=c++20 -march=armv8.2-a+dotprod -Wall -Wextra -Wno-unused-function -pthread
 TARGET := zeroxr
 SRCS := src/main.cpp src/board.cpp src/eval.cpp src/nnue.cpp src/search.cpp
-HDRS := src/types.hpp src/board.hpp src/eval.hpp src/nnue.hpp src/search.hpp
+HDRS := src/types.hpp src/board.hpp src/eval.hpp src/nnue.hpp src/search.hpp src/uci.hpp
 
 all: $(TARGET)
 

@@ -8,11 +8,15 @@ namespace titan {
 U64 KNIGHT_ATTACKS[64];
 U64 KING_ATTACKS[64];
 U64 PAWN_ATTACKS[2][64];
+Magic BISHOP_MAGICS[64];
+Magic ROOK_MAGICS[64];
 
 namespace {
 
 enum Dir { N = 0, NE, E, SE, S, SW, W, NW };
 U64 RAYS[8][64];
+U64 BISHOP_TABLE[5248];
+U64 ROOK_TABLE[102400];
 
 U64 ZOBRIST_PIECE[12][64];
 U64 ZOBRIST_CASTLE[16];
@@ -50,6 +54,81 @@ inline U64 ray_neg(Dir d, int sq, U64 occ) {
     U64 b = att & occ;
     if (b) att ^= RAYS[d][msb(b)];
     return att;
+}
+
+U64 slow_bishop_attacks(int sq, U64 occ) {
+    return ray_pos(NE, sq, occ) | ray_pos(NW, sq, occ) |
+           ray_neg(SE, sq, occ) | ray_neg(SW, sq, occ);
+}
+
+U64 slow_rook_attacks(int sq, U64 occ) {
+    return ray_pos(N, sq, occ) | ray_pos(E, sq, occ) |
+           ray_neg(S, sq, occ) | ray_neg(W, sq, occ);
+}
+
+U64 slider_mask(int sq, bool is_rook) {
+    U64 mask = 0;
+    int f = file_of(sq), r = rank_of(sq);
+    const int b_df[4] = {1, 1, -1, -1};
+    const int b_dr[4] = {1, -1, 1, -1};
+    const int r_df[4] = {0, 1, 0, -1};
+    const int r_dr[4] = {1, 0, -1, 0};
+    const int* dfs = is_rook ? r_df : b_df;
+    const int* drs = is_rook ? r_dr : b_dr;
+    for (int d = 0; d < 4; ++d) {
+        int nf = f + dfs[d], nr = r + drs[d];
+        while (nf + dfs[d] >= 0 && nf + dfs[d] < 8 && nr + drs[d] >= 0 && nr + drs[d] < 8) {
+            mask |= (1ULL << make_sq(nf, nr));
+            nf += dfs[d];
+            nr += drs[d];
+        }
+    }
+    return mask;
+}
+
+void init_magic_table(bool is_rook, Magic magics[64], U64* table, uint64_t& rng) {
+    U64 occs[4096];
+    U64 refs[4096];
+    U64 used[4096];
+    int offset = 0;
+
+    for (int sq = 0; sq < 64; ++sq) {
+        U64 mask = slider_mask(sq, is_rook);
+        int bits = popcount(mask);
+        int size = 1 << bits;
+        int shift = 64 - bits;
+
+        U64 sub = 0;
+        for (int i = 0; i < size; ++i) {
+            occs[i] = sub;
+            refs[i] = is_rook ? slow_rook_attacks(sq, sub) : slow_bishop_attacks(sq, sub);
+            sub = (sub - mask) & mask;
+        }
+
+        U64* slot = table + offset;
+        while (true) {
+            U64 magic = splitmix64(rng) & splitmix64(rng) & splitmix64(rng);
+            if (popcount((mask * magic) & 0xFF00000000000000ULL) < 6) continue;
+
+            std::memset(used, 0xFF, size * sizeof(U64));
+            bool fail = false;
+            for (int i = 0; i < size; ++i) {
+                int idx = int((occs[i] * magic) >> shift);
+                if (used[idx] == ~0ULL) {
+                    used[idx] = refs[i];
+                } else if (used[idx] != refs[i]) {
+                    fail = true;
+                    break;
+                }
+            }
+            if (!fail) {
+                std::memcpy(slot, used, size * sizeof(U64));
+                magics[sq] = {slot, mask, magic, shift};
+                offset += size;
+                break;
+            }
+        }
+    }
 }
 
 } // namespace
@@ -114,16 +193,10 @@ void init_tables() {
     for (int i = 0; i < 8; ++i)
         ZOBRIST_EP[i] = splitmix64(seed);
     ZOBRIST_SIDE = splitmix64(seed);
-}
 
-U64 bishop_attacks(int sq, U64 occupied) {
-    return ray_pos(NE, sq, occupied) | ray_pos(NW, sq, occupied) |
-           ray_neg(SE, sq, occupied) | ray_neg(SW, sq, occupied);
-}
-
-U64 rook_attacks(int sq, U64 occupied) {
-    return ray_pos(N, sq, occupied) | ray_pos(E, sq, occupied) |
-           ray_neg(S, sq, occupied) | ray_neg(W, sq, occupied);
+    uint64_t magic_rng = 0x5A45524F58523130ULL;
+    init_magic_table(false, BISHOP_MAGICS, BISHOP_TABLE, magic_rng);
+    init_magic_table(true, ROOK_MAGICS, ROOK_TABLE, magic_rng);
 }
 
 Board::Board() {

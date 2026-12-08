@@ -80,9 +80,28 @@ private:
 };
 
 // Precomputed attack tables & helpers
+struct Magic {
+    U64* attacks;
+    U64 mask;
+    U64 magic;
+    int shift;
+};
+
+extern Magic BISHOP_MAGICS[64];
+extern Magic ROOK_MAGICS[64];
+
 void init_tables();
-U64 bishop_attacks(int sq, U64 occupied);
-U64 rook_attacks(int sq, U64 occupied);
+
+inline U64 bishop_attacks(int sq, U64 occupied) {
+    const Magic& m = BISHOP_MAGICS[sq];
+    return m.attacks[((occupied & m.mask) * m.magic) >> m.shift];
+}
+
+inline U64 rook_attacks(int sq, U64 occupied) {
+    const Magic& m = ROOK_MAGICS[sq];
+    return m.attacks[((occupied & m.mask) * m.magic) >> m.shift];
+}
+
 inline U64 queen_attacks(int sq, U64 occupied) {
     return bishop_attacks(sq, occupied) | rook_attacks(sq, occupied);
 }

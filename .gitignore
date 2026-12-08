@@ -19,3 +19,9 @@ scenario_games.json
 viewer.html
 __pycache__/
 *.pt
+
+# Web app build & fetched engine artifacts
+web/node_modules/
+web/.next/
+web/.vercel/
+web/public/engine/

@@ -48,6 +48,7 @@ struct alignas(16) Accumulator {
 
     void refresh(const Board& board);
     void refresh_perspective(Color persp, const Board& board);
+    void update_move_persp(Color persp, int ksq, Move m, Piece moved, Piece captured);
     void update_move(const Board& board_after, Move m, Piece moved, Piece captured);
 };
 
