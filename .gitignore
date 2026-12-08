@@ -1,0 +1,21 @@
+# Compiled binaries
+zeroxr
+titan-chess
+titan-chess-v1
+titan-chess-v2
+nnue_train
+texel_tune
+*.o
+
+# Large local datasets & models
+*.bin
+positions.txt
+labeled.txt
+*.nnue
+models/
+matches/
+saved_games.json
+scenario_games.json
+viewer.html
+__pycache__/
+*.pt
