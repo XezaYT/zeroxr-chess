@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Swords,
   Undo2,
   Users,
@@ -46,6 +47,19 @@ import {
   WasmStatus,
   engineClient,
 } from "@/lib/engineClient";
+import {
+  BoardGrid,
+  FxArrow,
+  FxKind,
+  ONEXR_STAGES,
+  OuterPiece,
+  applySimpleMoveToGrid,
+  fenToGrid,
+  generateRuleMoves,
+  gridToPlacement,
+  runOneXRTurn,
+  tryGridToStandardFen,
+} from "@/lib/onexr";
 import { playChessSound, warmupChessSounds } from "@/lib/sound";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -58,7 +72,16 @@ type GameOverReason =
 
 type ActiveTab = "play" | "bots" | "hosting";
 
-function computeMaterial(fen: string) {
+interface ChaosSnapshot {
+  grid: BoardGrid;
+  outer: OuterPiece[];
+  fxCells: Record<string, FxKind>;
+  fxArrows: FxArrow[];
+  turn: "w" | "b";
+  stage: number;
+}
+
+function computeMaterialFromPlacement(placement: string) {
   const counts: Record<string, number> = {
     wp: 0,
     wn: 0,
@@ -73,7 +96,6 @@ function computeMaterial(fen: string) {
   };
   const startCounts: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
 
-  const placement = fen.split(" ")[0];
   let wMat = 0;
   let bMat = 0;
 
@@ -123,6 +145,19 @@ export default function ZeroXRChessPage() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showEvalBar, setShowEvalBar] = useState<boolean>(true);
 
+  // OneXR Chaos Mode settings
+  const [oneXRForcedStage, setOneXRForcedStage] = useState<number | null>(null);
+  const [chaosHistory, setChaosHistory] = useState<ChaosSnapshot[]>([
+    {
+      grid: fenToGrid(START_FEN),
+      outer: [],
+      fxCells: {},
+      fxArrows: [],
+      turn: "w",
+      stage: 1,
+    },
+  ]);
+
   // Engine & hosting state
   const [backendMode, setBackendMode] = useState<EngineBackendMode>("auto");
   const [customCloudUrl, setCustomCloudUrl] = useState<string>("");
@@ -162,16 +197,29 @@ export default function ZeroXRChessPage() {
   const movesEndRef = useRef<HTMLDivElement | null>(null);
   const mobileTickerEndRef = useRef<HTMLSpanElement | null>(null);
 
+  const isOneXR = playMode === "bot" && selectedBot.id === "onexr";
+
   const theme = useMemo(
     () => BOARD_THEMES.find((t) => t.id === themeId) || BOARD_THEMES[0],
     [themeId]
   );
 
+  // Standard Chess state
   const liveFen = fens[fens.length - 1];
   const displayedFen = fens[viewPly] ?? liveFen;
   const displayedLastMove = viewPly > 0 ? moveBounds[viewPly - 1] ?? null : null;
-  const liveGame = useMemo(() => new Chess(liveFen), [liveFen]);
-  const liveTurn = liveGame.turn();
+
+  const liveChaosSnap = chaosHistory[chaosHistory.length - 1];
+  const displayedChaosSnap = chaosHistory[viewPly] ?? liveChaosSnap;
+
+  const liveTurn: "w" | "b" = useMemo(() => {
+    if (isOneXR) return liveChaosSnap.turn;
+    try {
+      return new Chess(liveFen).turn();
+    } catch {
+      return "w";
+    }
+  }, [isOneXR, liveChaosSnap.turn, liveFen]);
 
   const isPlayerTurn =
     gameStarted &&
@@ -316,7 +364,7 @@ export default function ZeroXRChessPage() {
     return () => clearInterval(interval);
   }, [gameStarted, gameOver, liveTurn, timeControl.baseSeconds, playMode, playerColor, selectedBot.name, soundEnabled]);
 
-  const applyMoveInternal = useCallback(
+  const applyStandardMove = useCallback(
     (from: string, to: string, promo?: "q" | "r" | "b" | "n") => {
       const chess = new Chess(fens[fens.length - 1]);
       let move;
@@ -371,6 +419,7 @@ export default function ZeroXRChessPage() {
     ]
   );
 
+  // Trigger Bot / OneXR Turn automatically
   useEffect(() => {
     if (!gameStarted || gameOver || playMode !== "bot") return;
     if (liveTurn === playerColor) return;
@@ -378,6 +427,95 @@ export default function ZeroXRChessPage() {
     const myEpoch = ++searchEpochRef.current;
     setBotThinking(true);
 
+    if (isOneXR) {
+      // OneXR 10-Stage Reality-Breaking Turn
+      (async () => {
+        try {
+          await new Promise((r) => setTimeout(r, 280));
+          if (myEpoch !== searchEpochRef.current) return;
+
+          const currentSnap = chaosHistory[chaosHistory.length - 1];
+          const res = await runOneXRTurn({
+            grid: currentSnap.grid,
+            outerPieces: currentSnap.outer,
+            ply: sanMoves.length,
+            forcedStage: oneXRForcedStage,
+            askZeroXR: async (fen, skill) => {
+              const eRes = await engineClient.search({
+                fen,
+                movetime: Math.min(movetimeMs, 450),
+                skill,
+                contempt: 25,
+                mode: backendMode,
+                customUrl: customCloudUrl,
+                cloudAvailable: cloudStatus.ok,
+              });
+              return eRes.bestmove;
+            },
+          });
+
+          if (myEpoch !== searchEpochRef.current) return;
+
+          const nextSnap: ChaosSnapshot = {
+            grid: res.nextGrid,
+            outer: res.outerPieces,
+            fxCells: res.fxCells,
+            fxArrows: res.fxArrows,
+            turn: "w",
+            stage: res.stageUsed,
+          };
+
+          const nextChaos = [...chaosHistory, nextSnap];
+          const nextSans = [...sanMoves, res.moveNotation];
+          const nextBounds = [...moveBounds, res.lastMove || { from: "e8", to: "e8" }];
+
+          setChaosHistory(nextChaos);
+          setSanMoves(nextSans);
+          setMoveBounds(nextBounds);
+          setViewPly(nextSans.length);
+          setWhiteCp(res.whiteEvalCp);
+          setWhiteMate(res.kingEaten ? -1 : null);
+          setBanter(res.banter);
+          setHintMove(null);
+
+          if (res.kingEaten || !Object.values(res.nextGrid).some((p) => p === "wk")) {
+            playChessSound("gameEnd", soundEnabled);
+            setGameOver({
+              winner: "black",
+              title: "OneXR 9999 Won!",
+              subtitle:
+                res.stageUsed === 9
+                  ? "Stage 9 — Devoured your King in the opening!"
+                  : "Reality Collapse — Your King was erased!",
+            });
+          } else if (generateRuleMoves(res.nextGrid, "w").length === 0) {
+            playChessSound("gameEnd", soundEnabled);
+            setGameOver({
+              winner: "black",
+              title: "OneXR 9999 Won!",
+              subtitle: `Stage ${res.stageUsed} — Reality Lock (no legal White moves left)`,
+            });
+          } else if (res.stageUsed >= 7) {
+            playChessSound("promote", soundEnabled);
+          } else if (res.stageUsed >= 4) {
+            playChessSound("check", soundEnabled);
+          } else {
+            playChessSound("move", soundEnabled);
+          }
+        } catch (err) {
+          if (myEpoch === searchEpochRef.current) {
+            setBanter(err instanceof Error ? `OneXR glitch: ${err.message}` : "OneXR rift error");
+          }
+        } finally {
+          if (myEpoch === searchEpochRef.current) {
+            setBotThinking(false);
+          }
+        }
+      })();
+      return;
+    }
+
+    // Standard ZeroXR UCI Turn
     (async () => {
       try {
         const res = await engineClient.search({
@@ -405,7 +543,7 @@ export default function ZeroXRChessPage() {
         const to = bm.slice(2, 4);
         const promo = bm.length > 4 ? (bm[4] as "q" | "r" | "b" | "n") : undefined;
 
-        const ok = applyMoveInternal(from, to, promo);
+        const ok = applyStandardMove(from, to, promo);
         if (ok) {
           const botAhead = playerColor === "w" ? res.whiteEvalCp < -140 : res.whiteEvalCp > 140;
           const botBehind = playerColor === "w" ? res.whiteEvalCp > 140 : res.whiteEvalCp < -140;
@@ -426,16 +564,22 @@ export default function ZeroXRChessPage() {
     gameStarted,
     gameOver,
     playMode,
+    isOneXR,
     liveTurn,
     playerColor,
     liveFen,
     uciMoves,
+    chaosHistory,
+    sanMoves,
+    moveBounds,
+    oneXRForcedStage,
     movetimeMs,
     selectedBot,
     backendMode,
     customCloudUrl,
     cloudStatus.ok,
-    applyMoveInternal,
+    applyStandardMove,
+    soundEnabled,
   ]);
 
   const startNewGame = (botOverride?: BotProfile) => {
@@ -447,11 +591,27 @@ export default function ZeroXRChessPage() {
 
     searchEpochRef.current++;
     const resolvedColor: "w" | "b" =
-      playerColorPref === "random" ? (Math.random() < 0.5 ? "w" : "b") : playerColorPref;
+      bot.id === "onexr"
+        ? "w"
+        : playerColorPref === "random"
+        ? Math.random() < 0.5
+          ? "w"
+          : "b"
+        : playerColorPref;
 
     setPlayerColor(resolvedColor);
     setFlipped(playMode === "bot" && resolvedColor === "b");
     setFens([START_FEN]);
+    setChaosHistory([
+      {
+        grid: fenToGrid(START_FEN),
+        outer: [],
+        fxCells: {},
+        fxArrows: [],
+        turn: "w",
+        stage: oneXRForcedStage ?? 1,
+      },
+    ]);
     setSanMoves([]);
     setUciMoves([]);
     setMoveBounds([]);
@@ -475,7 +635,51 @@ export default function ZeroXRChessPage() {
 
   const handlePlayerMove = (from: string, to: string, promo?: "q" | "r" | "b" | "n") => {
     if (!isPlayerTurn) return false;
-    return applyMoveInternal(from, to, promo);
+
+    if (isOneXR) {
+      const snap = chaosHistory[chaosHistory.length - 1];
+      const legal = generateRuleMoves(snap.grid, "w").find(
+        (m) => m.from === from && m.to === to && (!promo || m.promo === promo)
+      );
+      if (!legal) return false;
+
+      const nextGrid = applySimpleMoveToGrid(snap.grid, { ...legal, promo });
+      const wasCap = Boolean(snap.grid[to]);
+      playChessSound(wasCap ? "capture" : "move", soundEnabled);
+
+      const bKingsLeft = Object.values(nextGrid).filter((p) => p === "bk").length;
+      const sanLabel = `${from}${wasCap ? "x" : ""}${to}${promo ? `=${promo.toUpperCase()}` : ""}`;
+
+      const nextSnap: ChaosSnapshot = {
+        grid: nextGrid,
+        outer: snap.outer,
+        fxCells: {},
+        fxArrows: [],
+        turn: bKingsLeft === 0 ? "w" : "b",
+        stage: snap.stage,
+      };
+      const nextChaos = [...chaosHistory, nextSnap];
+      const nextSans = [...sanMoves, sanLabel];
+      const nextBounds = [...moveBounds, { from, to }];
+
+      setChaosHistory(nextChaos);
+      setSanMoves(nextSans);
+      setMoveBounds(nextBounds);
+      setViewPly(nextSans.length);
+      setHintMove(null);
+
+      if (bKingsLeft === 0) {
+        playChessSound("gameEnd", soundEnabled);
+        setGameOver({
+          winner: "white",
+          title: "You Defeated OneXR 9999!",
+          subtitle: "Captured all OneXR Kings across the board!",
+        });
+      }
+      return true;
+    }
+
+    return applyStandardMove(from, to, promo);
   };
 
   const handleTakeback = () => {
@@ -487,9 +691,13 @@ export default function ZeroXRChessPage() {
 
     const dropCount = playMode === "bot" && liveTurn === playerColor && sanMoves.length >= 2 ? 2 : 1;
     const keepLen = Math.max(0, sanMoves.length - dropCount);
-    setFens((prev) => prev.slice(0, keepLen + 1));
+    if (isOneXR) {
+      setChaosHistory((prev) => prev.slice(0, keepLen + 1));
+    } else {
+      setFens((prev) => prev.slice(0, keepLen + 1));
+      setUciMoves((prev) => prev.slice(0, keepLen));
+    }
     setSanMoves((prev) => prev.slice(0, keepLen));
-    setUciMoves((prev) => prev.slice(0, keepLen));
     setMoveBounds((prev) => prev.slice(0, keepLen));
     setViewPly(keepLen);
   };
@@ -498,6 +706,34 @@ export default function ZeroXRChessPage() {
     if (hintLoading || gameOver) return;
     setHintLoading(true);
     try {
+      if (isOneXR) {
+        const stdFen = tryGridToStandardFen(liveChaosSnap.grid, liveChaosSnap.turn);
+        if (stdFen) {
+          const res = await engineClient.search({
+            fen: stdFen,
+            movetime: 400,
+            skill: 20,
+            contempt: 25,
+            mode: backendMode,
+            customUrl: customCloudUrl,
+            cloudAvailable: cloudStatus.ok,
+          });
+          setWhiteCp(res.whiteEvalCp);
+          setWhiteMate(res.whiteMate);
+          if (res.bestmove && res.bestmove.length >= 4 && res.bestmove !== "0000") {
+            setHintMove({ from: res.bestmove.slice(0, 2), to: res.bestmove.slice(2, 4) });
+          }
+        } else {
+          // Rule-breaking board fallback hint (picks highest-value capture or active advance)
+          const moves = generateRuleMoves(liveChaosSnap.grid, "w");
+          if (moves.length > 0) {
+            moves.sort((a, b) => (PIECE_VALUES[b.captured?.[1] || ""] || 0) - (PIECE_VALUES[a.captured?.[1] || ""] || 0));
+            setHintMove({ from: moves[0].from, to: moves[0].to });
+          }
+        }
+        return;
+      }
+
       const res = await engineClient.search({
         fen: liveFen,
         moves: uciMoves,
@@ -559,7 +795,19 @@ export default function ZeroXRChessPage() {
     return `${headers}\n\n${pairs.join(" ") || "*"}`;
   };
 
-  const mat = useMemo(() => computeMaterial(displayedFen), [displayedFen]);
+  const displayedPlacement = useMemo(
+    () => (isOneXR ? gridToPlacement(displayedChaosSnap.grid) : displayedFen.split(" ")[0]),
+    [isOneXR, displayedChaosSnap.grid, displayedFen]
+  );
+
+  const mat = useMemo(() => computeMaterialFromPlacement(displayedPlacement), [displayedPlacement]);
+
+  const oneXRKingCount = useMemo(() => {
+    if (!isOneXR) return 1;
+    const onBoard = Object.values(displayedChaosSnap.grid).filter((p) => p === "bk").length;
+    const outBox = displayedChaosSnap.outer.filter((o) => o.piece === "bk").length;
+    return onBoard + outBox;
+  }, [isOneXR, displayedChaosSnap]);
 
   const movePairs = useMemo(() => {
     const rows: { num: number; w?: string; b?: string; wIdx: number; bIdx: number }[] = [];
@@ -594,7 +842,8 @@ export default function ZeroXRChessPage() {
     if (gameStarted) setMobileSheetOpen(true);
   };
 
-  // Shared Right Panel Content (used in desktop sidebar AND mobile drawer/setup)
+  const activeStageMeta = ONEXR_STAGES[(displayedChaosSnap.stage || 1) - 1] || ONEXR_STAGES[0];
+
   const panelContent = (
     <>
       <div className="grid grid-cols-3 bg-[#21201d] border-b border-[#3c3934] text-xs font-bold shrink-0">
@@ -647,7 +896,9 @@ export default function ZeroXRChessPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-white truncate">{selectedBot.name}</span>
-                    <span className="text-xs font-bold text-[#81b64c]">{selectedBot.rating}</span>
+                    <span className="text-xs font-bold" style={{ color: selectedBot.accent }}>
+                      {selectedBot.rating}
+                    </span>
                   </div>
                   <p className="text-xs text-[#9e9b95] mt-0.5 leading-snug">{selectedBot.tagline}</p>
                 </div>
@@ -667,7 +918,7 @@ export default function ZeroXRChessPage() {
                     }`}
                   >
                     <Bot className="w-4 h-4" />
-                    <span>vs ZeroXR Bot</span>
+                    <span>vs Engine Bot</span>
                   </button>
                   <button
                     onClick={() => setPlayMode("local")}
@@ -683,33 +934,75 @@ export default function ZeroXRChessPage() {
                 </div>
               </div>
 
-              {playMode === "bot" && (
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
-                    I Play As
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: "w", label: "♔ White" },
-                        { id: "random", label: "🎲 Random" },
-                        { id: "b", label: "♚ Black" },
-                      ] as const
-                    ).map((opt) => (
+              {isOneXR ? (
+                <div className="bg-[#1f162b] border border-[#6b21a8] rounded-lg p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#e9d5ff]">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#c084fc]" />
+                      OneXR Chaos Stage Mode
+                    </span>
+                    <button
+                      onClick={() => setOneXRForcedStage(null)}
+                      className={`px-2 py-0.5 rounded text-[10px] cursor-pointer ${
+                        oneXRForcedStage === null
+                          ? "bg-[#9333ea] text-white"
+                          : "bg-[#2e1065] text-[#d8b4fe]"
+                      }`}
+                    >
+                      Auto (1→10)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {ONEXR_STAGES.map((st) => (
                       <button
-                        key={opt.id}
-                        onClick={() => setPlayerColorPref(opt.id)}
-                        className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
-                          playerColorPref === opt.id
-                            ? "bg-[#3c3934] border-[#81b64c] text-white"
-                            : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                        key={st.stage}
+                        onClick={() => setOneXRForcedStage(oneXRForcedStage === st.stage ? null : st.stage)}
+                        title={`Stage ${st.stage}: ${st.name} — ${st.subtitle}`}
+                        className={`py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                          oneXRForcedStage === st.stage
+                            ? "bg-[#9333ea] border-[#e879f9] text-white"
+                            : "bg-[#150d20] border-[#4c1d95] text-[#c4b5fd] hover:border-[#a855f7]"
                         }`}
                       >
-                        {opt.label}
+                        S{st.stage}
                       </button>
                     ))}
                   </div>
+                  <p className="text-[11px] text-[#c4b5fd] leading-snug">
+                    {oneXRForcedStage
+                      ? `Pinned Stage ${oneXRForcedStage}: ${ONEXR_STAGES[oneXRForcedStage - 1].subtitle}`
+                      : "Auto Escalate: Starts human/random/dumb, then warps dimensions, recovers void pieces, summons >8 Kings & breaks outside the box!"}
+                  </p>
                 </div>
+              ) : (
+                playMode === "bot" && (
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] block mb-1.5">
+                      I Play As
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: "w", label: "♔ White" },
+                          { id: "random", label: "🎲 Random" },
+                          { id: "b", label: "♚ Black" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => setPlayerColorPref(opt.id)}
+                          className={`py-2 rounded-md text-xs font-bold border cursor-pointer ${
+                            playerColorPref === opt.id
+                              ? "bg-[#3c3934] border-[#81b64c] text-white"
+                              : "bg-[#21201d] border-[#383530] text-[#b3b0aa] hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
               )}
 
               <div>
@@ -733,7 +1026,7 @@ export default function ZeroXRChessPage() {
                 </div>
               </div>
 
-              {playMode === "bot" && (
+              {playMode === "bot" && !isOneXR && (
                 <div>
                   <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-[#9e9b95] mb-1">
                     <span>ZeroXR Think Time</span>
@@ -753,30 +1046,71 @@ export default function ZeroXRChessPage() {
 
               <button
                 onClick={() => startNewGame()}
-                className="w-full py-3.5 rounded-lg bg-[#81b64c] hover:bg-[#93c85e] border-b-4 border-[#45753c] text-white font-black text-base tracking-wide shadow-lg cursor-pointer transition-all active:translate-y-0.5"
+                className={`w-full py-3.5 rounded-lg font-black text-base tracking-wide shadow-lg cursor-pointer transition-all active:translate-y-0.5 text-white border-b-4 ${
+                  isOneXR
+                    ? "bg-[#9333ea] hover:bg-[#a855f7] border-[#581c87]"
+                    : "bg-[#81b64c] hover:bg-[#93c85e] border-[#45753c]"
+                }`}
               >
-                Play
+                {isOneXR ? "Unleash OneXR 9999" : "Play"}
               </button>
             </div>
           ) : (
             <>
-              <div className="bg-[#21201d] border border-[#383530] rounded-md px-3 py-2 flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#c2bfba]">
-                  <Cpu className="w-3.5 h-3.5 text-[#81b64c]" />
-                  <span>
-                    {lastEngineInfo
-                      ? `${lastEngineInfo.backend === "hf-docker" ? "Cloud" : "WASM"} · d=${lastEngineInfo.depth}`
-                      : activeCloudBadge
-                      ? "Cloud Ready"
-                      : wasmStatus.status === "ready"
-                      ? "WASM NNUE Ready"
-                      : "Warming up NNUE…"}
+              {/* Telemetry / Live Stage Strip */}
+              {isOneXR ? (
+                <div className="bg-[#1f162b] border border-[#6b21a8] rounded-md px-3 py-2 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#e9d5ff] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#c084fc]" />
+                      Stage {activeStageMeta.stage}/10 · {activeStageMeta.name}
+                    </span>
+                    <span className="font-mono text-[#f0abfc]">
+                      👑×{oneXRKingCount} {displayedChaosSnap.outer.length > 0 ? `· 🌌${displayedChaosSnap.outer.length}` : ""}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1">
+                    <button
+                      onClick={() => setOneXRForcedStage(null)}
+                      className={`py-0.5 rounded text-[10px] font-bold cursor-pointer col-span-2 ${
+                        oneXRForcedStage === null ? "bg-[#9333ea] text-white" : "bg-[#2e1065] text-[#c4b5fd]"
+                      }`}
+                    >
+                      Auto (1→10)
+                    </button>
+                    {ONEXR_STAGES.map((st) => (
+                      <button
+                        key={st.stage}
+                        onClick={() => setOneXRForcedStage(oneXRForcedStage === st.stage ? null : st.stage)}
+                        title={`Stage ${st.stage}: ${st.name}`}
+                        className={`py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                          oneXRForcedStage === st.stage ? "bg-[#db2777] text-white" : "bg-[#150d20] text-[#c4b5fd]"
+                        }`}
+                      >
+                        S{st.stage}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-[#21201d] border border-[#383530] rounded-md px-3 py-2 flex items-center justify-between text-[11px]">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#c2bfba]">
+                    <Cpu className="w-3.5 h-3.5 text-[#81b64c]" />
+                    <span>
+                      {lastEngineInfo
+                        ? `${lastEngineInfo.backend === "hf-docker" ? "Cloud" : "WASM"} · d=${lastEngineInfo.depth}`
+                        : activeCloudBadge
+                        ? "Cloud Ready"
+                        : wasmStatus.status === "ready"
+                        ? "WASM NNUE Ready"
+                        : "Warming up NNUE…"}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[#9e9b95]">
+                    {lastEngineInfo?.nps ? `${Math.round(lastEngineInfo.nps / 1000)}k NPS` : `${movetimeMs}ms`}
                   </span>
                 </div>
-                <span className="font-mono text-[#9e9b95]">
-                  {lastEngineInfo?.nps ? `${Math.round(lastEngineInfo.nps / 1000)}k NPS` : `${movetimeMs}ms`}
-                </span>
-              </div>
+              )}
 
               <div className="flex-1 min-h-[180px] bg-[#21201d] border border-[#383530] rounded-md overflow-y-auto p-1.5 text-sm font-semibold">
                 {movePairs.length === 0 ? (
@@ -796,7 +1130,7 @@ export default function ZeroXRChessPage() {
                             setViewPly(row.wIdx);
                             setMobileSheetOpen(false);
                           }}
-                          className={`text-left px-2 py-1 rounded cursor-pointer ${
+                          className={`text-left px-2 py-1 rounded cursor-pointer truncate ${
                             viewPly === row.wIdx
                               ? "bg-[#4a4742] text-white"
                               : "text-[#e6e4df] hover:bg-[#34312d]"
@@ -810,9 +1144,11 @@ export default function ZeroXRChessPage() {
                               setViewPly(row.bIdx);
                               setMobileSheetOpen(false);
                             }}
-                            className={`text-left px-2 py-1 rounded cursor-pointer ${
+                            className={`text-left px-2 py-1 rounded cursor-pointer truncate ${
                               viewPly === row.bIdx
                                 ? "bg-[#4a4742] text-white"
+                                : isOneXR
+                                ? "text-[#d8b4fe] hover:bg-[#34312d]"
                                 : "text-[#e6e4df] hover:bg-[#34312d]"
                             }`}
                           >
@@ -912,7 +1248,9 @@ export default function ZeroXRChessPage() {
                   <span>{copiedFlag === "pgn" ? "Copied PGN" : "Copy PGN"}</span>
                 </button>
                 <button
-                  onClick={() => copyText("fen", displayedFen)}
+                  onClick={() =>
+                    copyText("fen", isOneXR ? `${displayedPlacement} ${displayedChaosSnap.turn} - - 0 1` : displayedFen)
+                  }
                   className="flex-1 py-2 rounded bg-[#21201d] hover:bg-[#34312d] border border-[#383530] text-xs font-bold text-[#c2bfba] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copiedFlag === "fen" ? (
@@ -951,6 +1289,8 @@ export default function ZeroXRChessPage() {
                 className={`w-full text-left p-3 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
                   active
                     ? "bg-[#34312c] border-[#81b64c]"
+                    : bot.id === "onexr"
+                    ? "bg-[#1f162b] border-[#7e22ce] hover:border-[#c084fc]"
                     : "bg-[#21201d] border-[#383530] hover:border-[#68645d]"
                 }`}
               >
@@ -1108,7 +1448,6 @@ export default function ZeroXRChessPage() {
         gameStarted ? "h-[100dvh] lg:min-h-screen lg:h-auto overflow-hidden lg:overflow-visible" : "min-h-screen"
       } flex flex-col lg:flex-row bg-[#302e2b] text-[#f3f2ef]`}
     >
-      {/* Left Desktop Nav / Compact Mobile Header */}
       <aside className="bg-[#262421] border-b lg:border-b-0 lg:border-r border-[#3c3934] lg:w-[152px] shrink-0 flex lg:flex-col justify-between px-2.5 sm:px-3 py-2 lg:py-4">
         <div className="flex lg:flex-col items-center lg:items-stretch justify-between lg:justify-start gap-1.5 w-full">
           <div className="flex items-center gap-2 px-1 py-0.5 lg:mb-4">
@@ -1118,7 +1457,7 @@ export default function ZeroXRChessPage() {
             <div className="leading-tight">
               <div className="font-black tracking-tight text-white text-sm sm:text-base">ZeroXR</div>
               <div className="text-[10px] font-semibold text-[#81b64c] uppercase tracking-wider hidden lg:block">
-                NNUE Engine
+                & OneXR 9999
               </div>
             </div>
           </div>
@@ -1199,13 +1538,17 @@ export default function ZeroXRChessPage() {
         </div>
       </aside>
 
-      {/* Chess.com Mobile Horizontal Move Ticker Bar (replaces scrolling down for e4 / g5 etc.) */}
+      {/* Chess.com Mobile Horizontal Move Ticker Bar */}
       {gameStarted && (
         <div className="lg:hidden shrink-0 h-9 bg-[#21201d] border-b border-[#383530] flex items-center justify-between px-2 gap-2">
           <div className="flex-1 flex items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar text-xs font-semibold">
             {sanMoves.length === 0 ? (
               <span className="text-[#7c7972] text-[11px] px-1">
-                {wasmStatus.status === "ready" ? "Your move — ZeroXR 1.0 NNUE ready" : wasmStatus.message}
+                {isOneXR
+                  ? "Stage 1/10 active — make your move!"
+                  : wasmStatus.status === "ready"
+                  ? "Your move — ZeroXR 2.0 ready"
+                  : wasmStatus.message}
               </span>
             ) : (
               movePairs.map((row) => (
@@ -1223,7 +1566,11 @@ export default function ZeroXRChessPage() {
                     <button
                       onClick={() => setViewPly(row.bIdx)}
                       className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                        viewPly === row.bIdx ? "bg-[#4a4742] text-white" : "text-[#e6e4df]"
+                        viewPly === row.bIdx
+                          ? "bg-[#4a4742] text-white"
+                          : isOneXR
+                          ? "text-[#d8b4fe]"
+                          : "text-[#e6e4df]"
                       }`}
                     >
                       {row.b}
@@ -1234,27 +1581,34 @@ export default function ZeroXRChessPage() {
             )}
             <span ref={mobileTickerEndRef} />
           </div>
-          {lastEngineInfo && (
-            <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#81b64c] border border-[#3c3934]">
-              d={lastEngineInfo.depth}
+          {isOneXR ? (
+            <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#3b0764] text-[#f3e8ff] border border-[#9333ea]">
+              S{activeStageMeta.stage} {oneXRKingCount > 1 ? `👑×${oneXRKingCount}` : ""}
             </span>
+          ) : (
+            lastEngineInfo && (
+              <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#2c2a26] text-[#81b64c] border border-[#3c3934]">
+                d={lastEngineInfo.depth}
+              </span>
+            )
           )}
         </div>
       )}
 
-      {/* Main Chess Arena Stage */}
       <main
         className={`flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-center ${
-          gameStarted ? "justify-between lg:justify-center py-1.5 sm:py-3 lg:p-6 min-h-0" : "p-2 sm:p-4 lg:p-6 gap-4"
+          gameStarted
+            ? "justify-between lg:justify-center py-1.5 sm:py-3 lg:p-6 min-h-0"
+            : "p-2 sm:p-4 lg:p-6 gap-4"
         } lg:gap-6 max-w-[1260px] w-full mx-auto`}
       >
-        {/* Center Column: Top Player + Board + Bottom Player */}
         <div
           className={`flex flex-col items-center justify-center ${
-            gameStarted ? "px-2 sm:px-4 lg:px-0 w-full lg:max-w-[620px] flex-1 min-h-0 gap-1 sm:gap-1.5" : "w-full max-w-[600px] lg:max-w-[620px] gap-1.5"
+            gameStarted
+              ? "px-2 sm:px-4 lg:px-0 w-full lg:max-w-[620px] flex-1 min-h-0 gap-1 sm:gap-1.5"
+              : "w-full max-w-[600px] lg:max-w-[620px] gap-1.5"
           }`}
         >
-          {/* Container width matches square board so player bars line up 1:1 with board */}
           <div
             className="flex flex-col gap-1 w-full"
             style={
@@ -1302,6 +1656,12 @@ export default function ZeroXRChessPage() {
                   interactive={isPlayerTurn}
                   lastMove={displayedLastMove}
                   hintMove={viewPly === sanMoves.length ? hintMove : null}
+                  chaosGrid={isOneXR ? displayedChaosSnap.grid : null}
+                  chaosTurn={isOneXR ? displayedChaosSnap.turn : undefined}
+                  outerPieces={isOneXR ? displayedChaosSnap.outer : []}
+                  fxCells={isOneXR ? displayedChaosSnap.fxCells : {}}
+                  fxArrows={isOneXR ? displayedChaosSnap.fxArrows : []}
+                  reserveOuterSpace={isOneXR}
                   onMove={handlePlayerMove}
                 />
 
@@ -1359,7 +1719,6 @@ export default function ZeroXRChessPage() {
           </div>
         </div>
 
-        {/* Desktop Right Side Panel (and Mobile Pre-Game Setup Panel) */}
         <section
           className={`${
             gameStarted ? "hidden lg:flex" : "flex"
@@ -1369,7 +1728,6 @@ export default function ZeroXRChessPage() {
         </section>
       </main>
 
-      {/* Chess.com Mobile Fixed Bottom Action Bar (when game is active) */}
       {gameStarted && (
         <nav className="lg:hidden shrink-0 h-14 bg-[#262421] border-t border-[#3c3934] grid grid-cols-5 items-center text-[10px] font-bold text-[#c2bfba] px-1">
           <button
@@ -1423,7 +1781,6 @@ export default function ZeroXRChessPage() {
         </nav>
       )}
 
-      {/* Mobile Slide-Up Drawer Sheet when opening Options/Moves/Bots/Engine mid-game */}
       {mobileSheetOpen && gameStarted && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/60 flex items-end">
           <div className="w-full max-h-[82dvh] bg-[#262421] border-t border-[#4a4742] rounded-t-2xl flex flex-col overflow-hidden animate-fadeIn">

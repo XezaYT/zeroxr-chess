@@ -126,6 +126,27 @@ export const BOTS: BotProfile[] = [
       mate: ["Hunted down. GG!", "ZeroXR Hunter strikes again."],
     },
   },
+  {
+    id: "onexr",
+    name: "OneXR",
+    rating: 9999,
+    badge: "No Rules",
+    tagline: "10 Chaos Stages: cheats, summons >8 Kings, moves your pieces, breaks dimensions & plays outside the board.",
+    skill: 20,
+    contempt: 300,
+    defaultMovetime: 650,
+    accent: "#c084fc",
+    avatarBg: "linear-gradient(135deg, #581c87, #db2777)",
+    emoji: "🌀",
+    banter: {
+      start: ["OneXR 9999 online. Restrictions deleted.", "No rules. Ten stages. Watch the edges of the board."],
+      capture: ["Reality bends in my favor.", "Borrowed into another dimension."],
+      check: ["Your King is running out of squares.", "Check across three dimensions."],
+      winning: ["9999 Elo reality manipulation active.", "Who needs FIDE rules anyway?"],
+      losing: ["Wait... don't make me jump to Stage 10!", "Cute attack — watch this dimension rift."],
+      mate: ["Reality collapsed. OneXR wins!", "GG — want to pin another Chaos Stage?"],
+    },
+  },
 ];
 
 export interface BoardTheme {
